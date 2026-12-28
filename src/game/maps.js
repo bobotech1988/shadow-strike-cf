@@ -47,8 +47,8 @@ export function buildMap(scene, mapId = 'crossroad') {
   const sun = new THREE.DirectionalLight(isNight ? 0x818cf8 : 0xfff4dc, isNight ? 1.2 : 1.75);
   sun.position.set(34, 52, 24);
   sun.castShadow = true;
-  sun.shadow.mapSize.width = 2048;
-  sun.shadow.mapSize.height = 2048;
+  sun.shadow.mapSize.width = 1024;
+  sun.shadow.mapSize.height = 1024;
   sun.shadow.bias = -0.0005;
   sun.shadow.camera.near = 5;
   sun.shadow.camera.far = 150;

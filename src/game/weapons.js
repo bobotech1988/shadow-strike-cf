@@ -491,17 +491,20 @@ export class ViewModelManager {
       this.meleeSwing = 1.0;
       return;
     }
-    this.recoilZ = Math.min(0.14, this.recoilZ + (weapon.type === 'sniper' ? 0.12 : 0.055));
-    this.recoilRot = Math.min(0.28, this.recoilRot + (weapon.type === 'sniper' ? 0.24 : 0.095));
-    this.muzzleTimer = 0.058;
+    // Tight, steady, punchy kick ("bắn đầm tay") without jerky screen shake
+    const zKick = weapon.type === 'sniper' ? 0.085 : weapon.type === 'shotgun' ? 0.068 : 0.026;
+    const rKick = weapon.type === 'sniper' ? 0.14 : weapon.type === 'shotgun' ? 0.11 : 0.036;
+    this.recoilZ = Math.min(0.09, this.recoilZ + zKick);
+    this.recoilRot = Math.min(0.16, this.recoilRot + rKick);
+    this.muzzleTimer = 0.048;
     if (this.muzzleFlash) {
       this.muzzleFlash.visible = true;
       this.muzzleFlash.rotation.z = Math.random() * Math.PI;
-      const sc = 0.85 + Math.random() * 0.55;
-      this.muzzleFlash.scale.set(sc, sc, sc * 1.25);
+      const sc = 0.8 + Math.random() * 0.4;
+      this.muzzleFlash.scale.set(sc, sc, sc * 1.15);
     }
     if (this.muzzleLight) {
-      this.muzzleLight.intensity = 7.5;
+      this.muzzleLight.intensity = 6.5;
     }
   }
 
@@ -522,10 +525,11 @@ export class ViewModelManager {
     const targetAds = isAds && weapon && weapon.type !== 'melee' && weapon.type !== 'grenade' ? 1 : 0;
     this.adsBlend = THREE.MathUtils.lerp(this.adsBlend, targetAds, Math.min(1, dt * 15));
 
-    this.recoilZ = THREE.MathUtils.lerp(this.recoilZ, 0, Math.min(1, dt * 14));
-    this.recoilRot = THREE.MathUtils.lerp(this.recoilRot, 0, Math.min(1, dt * 12));
-    this.swayX = THREE.MathUtils.lerp(this.swayX, 0, Math.min(1, dt * 10));
-    this.swayY = THREE.MathUtils.lerp(this.swayY, 0, Math.min(1, dt * 10));
+    // Crisp rapid recoil recovery so gun stays rock-steady while spraying
+    this.recoilZ = THREE.MathUtils.lerp(this.recoilZ, 0, Math.min(1, dt * 20));
+    this.recoilRot = THREE.MathUtils.lerp(this.recoilRot, 0, Math.min(1, dt * 18));
+    this.swayX = THREE.MathUtils.lerp(this.swayX, 0, Math.min(1, dt * 12));
+    this.swayY = THREE.MathUtils.lerp(this.swayY, 0, Math.min(1, dt * 12));
 
     if (this.muzzleTimer > 0) {
       this.muzzleTimer -= dt;
@@ -590,126 +594,128 @@ export class VFXManager {
     this.shells = [];
     this.decals = [];
     this.grenades = [];
+
+    // Shared GPU geometries & materials (ZERO per-bullet allocation / GC stutter!)
+    this.shared = {
+      tracerGeo: new THREE.CylinderGeometry(0.012, 0.012, 1, 4).rotateX(Math.PI / 2),
+      shellGeo: new THREE.CylinderGeometry(0.008, 0.008, 0.036, 5),
+      shellMat: new THREE.MeshStandardMaterial({ color: 0xf59e0b, metalness: 0.85, roughness: 0.25 }),
+      holeGeo: new THREE.CircleGeometry(0.072, 7),
+      holeMat: new THREE.MeshBasicMaterial({
+        color: 0x111111,
+        transparent: true,
+        opacity: 0.8,
+        polygonOffset: true,
+        polygonOffsetFactor: -2,
+        side: THREE.DoubleSide
+      }),
+      sparkGeo: new THREE.BoxGeometry(0.058, 0.058, 0.058),
+      sparkMatGold: new THREE.MeshBasicMaterial({ color: 0xfacc15 }),
+      sparkMatBlood: new THREE.MeshBasicMaterial({ color: 0xdc2626 }),
+      sparkMatWall: new THREE.MeshBasicMaterial({ color: 0xfbbf24 }),
+      tracerMats: new Map(),
+      smokeGeo: new THREE.DodecahedronGeometry(1.8, 1),
+      smokeMat: new THREE.MeshStandardMaterial({ color: 0xdbe4ee, roughness: 1.0, transparent: true, opacity: 0.72, depthWrite: false }),
+      expGeo: new THREE.SphereGeometry(0.65, 10, 8)
+    };
+  }
+
+  _getTracerMat(color) {
+    if (!this.shared.tracerMats.has(color)) {
+      this.shared.tracerMats.set(color, new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.85 }));
+    }
+    return this.shared.tracerMats.get(color);
   }
 
   spawnTracer(from, to, color = 0xfde047) {
     const dir = new THREE.Vector3().subVectors(to, from);
     const dist = dir.length();
-    if (dist < 0.5) return;
+    if (dist < 0.5 || this.tracers.length > 32) return;
 
-    const geo = new THREE.CylinderGeometry(0.013, 0.013, Math.min(dist, 48), 4);
-    geo.rotateX(Math.PI / 2);
-    const mat = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.88 });
-    const mesh = new THREE.Mesh(geo, mat);
-    const mid = new THREE.Vector3().addVectors(from, to).multiplyScalar(0.5);
-    mesh.position.copy(mid);
+    const mesh = new THREE.Mesh(this.shared.tracerGeo, this._getTracerMat(color));
+    mesh.scale.set(1, 1, Math.min(dist, 46));
+    mesh.position.addVectors(from, to).multiplyScalar(0.5);
     mesh.lookAt(to);
     this.scene.add(mesh);
-    this.tracers.push({ mesh, life: 0.075, maxLife: 0.075 });
+    this.tracers.push({ mesh, life: 0.06, maxLife: 0.06, shared: true });
   }
 
   spawnShellCasing(camera) {
-    // Eject spinning brass shell right out of the ejection port!
-    const geo = new THREE.CylinderGeometry(0.008, 0.008, 0.036, 6);
-    const mat = new THREE.MeshStandardMaterial({ color: 0xf59e0b, metalness: 0.9, roughness: 0.2 });
-    const mesh = new THREE.Mesh(geo, mat);
+    if (this.shells.length > 18) return;
+    const mesh = new THREE.Mesh(this.shared.shellGeo, this.shared.shellMat);
     const offset = new THREE.Vector3(0.24, -0.14, -0.35).applyQuaternion(camera.quaternion);
     mesh.position.copy(camera.position).add(offset);
 
     const right = new THREE.Vector3(1, 0, 0).applyQuaternion(camera.quaternion);
     const up = new THREE.Vector3(0, 1, 0).applyQuaternion(camera.quaternion);
-    const vel = right.multiplyScalar(2.4 + Math.random() * 1.2)
-      .addScaledVector(up, 1.4 + Math.random() * 0.8);
+    const vel = right.multiplyScalar(2.4 + Math.random() * 1.0)
+      .addScaledVector(up, 1.3 + Math.random() * 0.7);
 
     this.scene.add(mesh);
-    this.shells.push({ mesh, vel, life: 0.95 });
+    this.shells.push({ mesh, vel, life: 0.7 });
   }
 
   spawnBulletHole(point, normal) {
-    const geo = new THREE.CircleGeometry(0.075, 8);
-    const mat = new THREE.MeshBasicMaterial({
-      color: 0x111111,
-      transparent: true,
-      opacity: 0.82,
-      polygonOffset: true,
-      polygonOffsetFactor: -2,
-      side: THREE.DoubleSide
-    });
-    const m = new THREE.Mesh(geo, mat);
+    const m = new THREE.Mesh(this.shared.holeGeo, this.shared.holeMat);
     m.position.copy(point).addScaledVector(normal, 0.015);
     m.lookAt(point.clone().add(normal));
     this.scene.add(m);
-    this.decals.push({ mesh: m, life: 12 });
-    if (this.decals.length > 48) {
+    this.decals.push({ mesh: m, life: 10 });
+    if (this.decals.length > 36) {
       const old = this.decals.shift();
       this.scene.remove(old.mesh);
-      old.mesh.geometry.dispose();
-      old.mesh.material.dispose();
     }
   }
 
   spawnImpact(point, isBlood = false, isHeadshot = false) {
-    const count = isHeadshot ? 14 : 7;
-    const color = isHeadshot ? 0xfacc15 : isBlood ? 0xdc2626 : 0xfbbf24;
+    if (this.sparks.length > 48) return;
+    const count = isHeadshot ? 7 : 4;
+    const mat = isHeadshot ? this.shared.sparkMatGold : isBlood ? this.shared.sparkMatBlood : this.shared.sparkMatWall;
     for (let i = 0; i < count; i++) {
-      const sz = isBlood ? 0.075 : 0.05;
-      const geo = new THREE.BoxGeometry(sz, sz, sz);
-      const mat = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 1 });
-      const m = new THREE.Mesh(geo, mat);
+      const m = new THREE.Mesh(this.shared.sparkGeo, mat);
       m.position.copy(point);
       const vel = new THREE.Vector3(
-        (Math.random() - 0.5) * 6.5,
-        1.5 + Math.random() * 4.8,
-        (Math.random() - 0.5) * 6.5
+        (Math.random() - 0.5) * 6,
+        1.5 + Math.random() * 4.2,
+        (Math.random() - 0.5) * 6
       );
       this.scene.add(m);
-      this.sparks.push({ mesh: m, vel, life: 0.28 + Math.random() * 0.2 });
+      this.sparks.push({ mesh: m, vel, life: 0.24 + Math.random() * 0.14 });
     }
   }
 
   spawnExplosion(pos) {
-    const geo = new THREE.SphereGeometry(0.65, 12, 10);
     const mat = new THREE.MeshBasicMaterial({ color: 0xf97316, transparent: true, opacity: 0.92 });
-    const m = new THREE.Mesh(geo, mat);
+    const m = new THREE.Mesh(this.shared.expGeo, mat);
     m.position.copy(pos);
     this.scene.add(m);
-    this.tracers.push({ mesh: m, life: 0.4, maxLife: 0.4, expand: true });
+    this.tracers.push({ mesh: m, life: 0.38, maxLife: 0.38, expand: true, ownMat: true });
 
-    for (let i = 0; i < 24; i++) {
-      const sg = new THREE.BoxGeometry(0.16, 0.16, 0.16);
-      const sm = new THREE.MeshBasicMaterial({ color: i % 2 ? 0xfacc15 : 0xef4444, transparent: true, opacity: 1 });
-      const p = new THREE.Mesh(sg, sm);
+    for (let i = 0; i < 14; i++) {
+      const p = new THREE.Mesh(this.shared.sparkGeo, i % 2 ? this.shared.sparkMatGold : this.shared.sparkMatBlood);
+      p.scale.setScalar(2.4);
       p.position.copy(pos);
       const vel = new THREE.Vector3(
-        (Math.random() - 0.5) * 16,
-        3 + Math.random() * 10,
-        (Math.random() - 0.5) * 16
+        (Math.random() - 0.5) * 15,
+        3 + Math.random() * 9,
+        (Math.random() - 0.5) * 15
       );
       this.scene.add(p);
-      this.sparks.push({ mesh: p, vel, life: 0.55 + Math.random() * 0.3 });
+      this.sparks.push({ mesh: p, vel, life: 0.48 + Math.random() * 0.24 });
     }
   }
 
   spawnSmokeCloud(pos) {
-    // 3D Tactical Volumetric Smoke Grenade Screen (10 seconds duration!)
-    for (let i = 0; i < 14; i++) {
-      const r = 1.6 + Math.random() * 1.4;
-      const geo = new THREE.DodecahedronGeometry(r, 1);
-      const mat = new THREE.MeshStandardMaterial({
-        color: 0xdbe4ee,
-        roughness: 1.0,
-        transparent: true,
-        opacity: 0.76,
-        depthWrite: false
-      });
-      const m = new THREE.Mesh(geo, mat);
+    for (let i = 0; i < 10; i++) {
+      const m = new THREE.Mesh(this.shared.smokeGeo, this.shared.smokeMat);
+      m.scale.setScalar(0.9 + Math.random() * 0.7);
       m.position.set(
-        pos.x + (Math.random() - 0.5) * 4.5,
-        1.1 + Math.random() * 2.2,
-        pos.z + (Math.random() - 0.5) * 4.5
+        pos.x + (Math.random() - 0.5) * 4.2,
+        1.1 + Math.random() * 2.0,
+        pos.z + (Math.random() - 0.5) * 4.2
       );
       this.scene.add(m);
-      this.tracers.push({ mesh: m, life: 9.5, maxLife: 9.5, smoke: true });
+      this.tracers.push({ mesh: m, life: 9.5, maxLife: 9.5, smoke: true, shared: true });
     }
   }
 
@@ -741,18 +747,17 @@ export class VFXManager {
       t.life -= dt;
       if (t.life <= 0) {
         this.scene.remove(t.mesh);
-        t.mesh.geometry.dispose();
-        t.mesh.material.dispose();
+        if (t.ownMat) t.mesh.material.dispose();
         this.tracers.splice(i, 1);
       } else {
         const ratio = t.life / t.maxLife;
-        t.mesh.material.opacity = t.smoke ? Math.min(0.76, ratio * 2.4) : ratio;
         if (t.expand) {
+          t.mesh.material.opacity = ratio;
           const s = 1 + (1 - ratio) * 10;
           t.mesh.scale.set(s, s, s);
         } else if (t.smoke) {
           t.mesh.rotation.y += dt * 0.35;
-          t.mesh.position.y += dt * 0.08;
+          t.mesh.position.y += dt * 0.06;
         }
       }
     }
@@ -762,13 +767,10 @@ export class VFXManager {
       s.life -= dt;
       if (s.life <= 0) {
         this.scene.remove(s.mesh);
-        s.mesh.geometry.dispose();
-        s.mesh.material.dispose();
         this.sparks.splice(i, 1);
       } else {
         s.vel.y -= 16 * dt;
         s.mesh.position.addScaledVector(s.vel, dt);
-        s.mesh.material.opacity = Math.min(1, s.life * 2.5);
       }
     }
 
@@ -777,8 +779,6 @@ export class VFXManager {
       sh.life -= dt;
       if (sh.life <= 0) {
         this.scene.remove(sh.mesh);
-        sh.mesh.geometry.dispose();
-        sh.mesh.material.dispose();
         this.shells.splice(i, 1);
       } else {
         sh.vel.y -= 14 * dt;
@@ -793,8 +793,6 @@ export class VFXManager {
       d.life -= dt;
       if (d.life <= 0) {
         this.scene.remove(d.mesh);
-        d.mesh.geometry.dispose();
-        d.mesh.material.dispose();
         this.decals.splice(i, 1);
       }
     }

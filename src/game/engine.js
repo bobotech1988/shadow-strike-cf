@@ -29,9 +29,9 @@ export class GameEngine {
     this.container = container;
     this.cb = callbacks;
 
-    // Renderer
+    // Renderer (capped DPR at 1.5 for locked silky-smooth 60+ FPS during heavy sprays!)
     this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
     this.renderer.setSize(window.innerWidth, window.innerHeight);
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -99,6 +99,9 @@ export class GameEngine {
     this.hitMarkerTimer = 0;
     this.hitMarkerHead = false;
     this.camRecoilPitch = 0;
+    this.camRecoilYaw = 0;
+    this.targetRecoilPitch = 0;
+    this.targetRecoilYaw = 0;
 
     // Match Scores & Timers
     this.scoreGR = 0;
@@ -525,6 +528,9 @@ export class GameEngine {
     if (ent.isLocal) {
       this.eyeHeight = EYE_STAND;
       this.camRecoilPitch = 0;
+      this.camRecoilYaw = 0;
+      this.targetRecoilPitch = 0;
+      this.targetRecoilYaw = 0;
     } else {
       ent.updateNameplate(this.localPlayer ? this.localPlayer.team : 'GR');
     }
@@ -811,25 +817,26 @@ export class GameEngine {
     this.viewModel.triggerFire(w);
     sound.playGunshot(w.id, 0);
 
-    // Apply recoil kick (Phantom Hologram morph reduces recoil 35%!)
+    // Smooth Spring-Damped Recoil ("Bắn đầm, giữ tâm cực êm chuẩn CrossFire!")
     if (w.recoilPitch) {
-      const adsFactor = (this.input.ads ? 0.62 : 1.0) * (isMorphPhantom ? 0.65 : 1.0);
-      const pitchKick = w.recoilPitch * adsFactor;
-      const yawKick = (Math.random() - 0.5) * w.recoilYaw * 2 * adsFactor;
-      this.localPlayer.pitch = Math.min(Math.PI / 2 - 0.08, this.localPlayer.pitch + pitchKick);
-      this.localPlayer.yaw += yawKick;
-      this.camRecoilPitch += pitchKick * 0.4;
+      const adsFactor = (this.input.ads ? 0.45 : 0.72) * (isMorphPhantom ? 0.62 : 1.0);
+      const isHeavy = w.type === 'sniper' || w.type === 'shotgun';
+      const pitchKick = w.recoilPitch * (isHeavy ? 0.55 : 0.36) * adsFactor;
+      const yawKick = (Math.random() - 0.5) * w.recoilYaw * 0.42 * adsFactor;
+      // Add gently to damped recoil offset (auto-recovers smoothly back to aim center!)
+      this.targetRecoilPitch = Math.min(isHeavy ? 0.085 : 0.042, this.targetRecoilPitch + pitchKick);
+      this.targetRecoilYaw = THREE.MathUtils.clamp(this.targetRecoilYaw + yawKick, -0.025, 0.025);
     }
 
-    // Spread & Multi-Pellet Shotgun Raycast!
+    // Tight, steady bullet spread for crisp CrossFire gunplay!
     const pellets = w.pellets || 1;
     const spread = w.type === 'melee'
       ? 0
       : this.input.ads
-        ? w.spreadAds
+        ? w.spreadAds * 0.65
         : isMoving
-          ? w.spreadMove
-          : w.spreadBase;
+          ? w.spreadMove * 0.6
+          : w.spreadBase * 0.55;
 
     const origin = this.camera.position.clone();
     this.raycaster.far = w.range || 150;
@@ -1387,8 +1394,11 @@ export class GameEngine {
       p.pitch = THREE.MathUtils.clamp(p.pitch - inp.lookY * adsSens, -Math.PI / 2 + 0.08, Math.PI / 2 - 0.08);
       this.viewModel.addLookSway(inp.lookX * 120, inp.lookY * 120);
 
-      // Smooth recoil recovery
-      this.camRecoilPitch = THREE.MathUtils.lerp(this.camRecoilPitch, 0, Math.min(1, dt * 10));
+      // Spring-damped smooth recoil kick & auto-recovery back to aim center!
+      this.camRecoilPitch = THREE.MathUtils.lerp(this.camRecoilPitch, this.targetRecoilPitch, Math.min(1, dt * 22));
+      this.camRecoilYaw = THREE.MathUtils.lerp(this.camRecoilYaw, this.targetRecoilYaw, Math.min(1, dt * 22));
+      this.targetRecoilPitch = THREE.MathUtils.lerp(this.targetRecoilPitch, 0, Math.min(1, dt * 11));
+      this.targetRecoilYaw = THREE.MathUtils.lerp(this.targetRecoilYaw, 0, Math.min(1, dt * 12));
 
       // Movement vector relative to yaw
       const forward = new THREE.Vector3(-Math.sin(p.yaw), 0, -Math.cos(p.yaw));
@@ -1419,11 +1429,15 @@ export class GameEngine {
         sound.playFootstep(!inp.crouching);
       }
 
-      // Camera positioning & FOV zoom
+      // Camera positioning & FOV zoom (smooth damped recoil applied cleanly without permanent aim drift!)
       const targetEye = inp.crouching ? EYE_CROUCH : EYE_STAND;
       this.eyeHeight = THREE.MathUtils.lerp(this.eyeHeight, targetEye, Math.min(1, dt * 14));
       this.camera.position.set(p.pos.x, p.pos.y + this.eyeHeight, p.pos.z);
-      this.camera.rotation.set(p.pitch, p.yaw, 0);
+      this.camera.rotation.set(
+        THREE.MathUtils.clamp(p.pitch + this.camRecoilPitch, -Math.PI / 2 + 0.06, Math.PI / 2 - 0.06),
+        p.yaw + this.camRecoilYaw,
+        0
+      );
 
       const baseFov = progression.profile.settings.fov || 75;
       const targetFov = this.input.ads && w ? (w.adsFov || 54) : baseFov;
