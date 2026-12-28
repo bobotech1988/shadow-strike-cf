@@ -10,6 +10,7 @@ import {
   KILL_STREAK_LABELS
 } from './constants.js';
 import { buildMap } from './maps.js';
+import { createRealisticEnvMap } from './textures.js';
 import { ViewModelManager, VFXManager } from './weapons.js';
 import { Combatant, updateBotAI } from './entities.js';
 import { InputController } from './controls.js';
@@ -38,8 +39,9 @@ export class GameEngine {
     this.renderer.toneMappingExposure = 1.12;
     this.container.appendChild(this.renderer.domElement);
 
-    // Scene & Camera
+    // Scene & Camera + Realistic PMREM Environment Reflection Map!
     this.scene = new THREE.Scene();
+    this.scene.environment = createRealisticEnvMap(this.renderer);
     this.camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.08, 320);
     this.camera.rotation.order = 'YXZ';
     this.scene.add(this.camera);
@@ -779,9 +781,14 @@ export class GameEngine {
       const dir = new THREE.Vector3(0, 0, -1).applyQuaternion(this.camera.quaternion).normalize();
       const origin = this.camera.position.clone().addScaledVector(dir, 0.7);
       const vel = dir.multiplyScalar(17).add(new THREE.Vector3(0, 4.5, 0));
-      this.vfx.spawnGrenade(origin, vel, this.localPlayer.id, this.localPlayer.team, (pos, ownerId, team) => {
-        this._handleExplosion(pos, this.localPlayer, w.damage, w.radius);
-      });
+      const gKind = w.grenadeKind || 'he';
+      this.vfx.spawnGrenade(origin, vel, this.localPlayer.id, this.localPlayer.team, (pos, ownerId, team, kind) => {
+        if (kind === 'smoke') {
+          sound.playReload();
+        } else {
+          this._handleExplosion(pos, this.localPlayer, w.damage, w.radius);
+        }
+      }, gKind);
       if (slot.ammo <= 0) {
         setTimeout(() => this.switchSlot(1), 400);
       }
@@ -814,7 +821,8 @@ export class GameEngine {
       this.camRecoilPitch += pitchKick * 0.4;
     }
 
-    // Spread calculation
+    // Spread & Multi-Pellet Shotgun Raycast!
+    const pellets = w.pellets || 1;
     const spread = w.type === 'melee'
       ? 0
       : this.input.ads
@@ -823,16 +831,10 @@ export class GameEngine {
           ? w.spreadMove
           : w.spreadBase;
 
-    const dir = new THREE.Vector3(0, 0, -1);
-    dir.x += (Math.random() - 0.5) * spread * 2;
-    dir.y += (Math.random() - 0.5) * spread * 2;
-    dir.normalize().applyQuaternion(this.camera.quaternion);
-
     const origin = this.camera.position.clone();
-    this.raycaster.set(origin, dir);
     this.raycaster.far = w.range || 150;
 
-    // Collect enemy hit meshes + map walls
+    // Collect enemy hit meshes
     const targets = [];
     for (const ent of this.entities.values()) {
       if (ent.alive && this.areEnemies(this.localPlayer.team, ent.team)) {
@@ -840,71 +842,87 @@ export class GameEngine {
       }
     }
 
-    const wallHits = this.raycaster.intersectObjects(this.mapData.shootables, false);
-    const wallDist = wallHits.length > 0 ? wallHits[0].distance : this.raycaster.far;
+    const muzzlePos = origin.clone()
+      .add(new THREE.Vector3(0.16, -0.1, -0.6).applyQuaternion(this.camera.quaternion));
+    const tracerColor = w.skinStyle === 'beast' ? 0x38bdf8 : w.skinStyle === 'inferno' ? 0xf97316 : 0xfde047;
 
-    const entHits = this.raycaster.intersectObjects(targets, false);
-    this.matchStats.shotsFired++;
+    let anyHit = false;
+    let anyHead = false;
+    let totalDamageShown = 0;
 
-    let endPoint = origin.clone().addScaledVector(dir, Math.min(wallDist, 85));
+    for (let pi = 0; pi < pellets; pi++) {
+      const dir = new THREE.Vector3(0, 0, -1);
+      dir.x += (Math.random() - 0.5) * spread * 2;
+      dir.y += (Math.random() - 0.5) * spread * 2;
+      dir.normalize().applyQuaternion(this.camera.quaternion);
 
-    if (entHits.length > 0 && entHits[0].distance < wallDist) {
-      const hit = entHits[0];
-      endPoint = hit.point.clone();
-      const victim = this.entities.get(hit.object.userData.entityId);
-      if (victim && victim.alive) {
-        const isHead = hit.object.userData.hitbox === 'head';
-        let dmgMult = isHead ? w.headMult : 1;
-        if (isMorphFire) dmgMult *= 1.12;
-        if (this.supplyBoostTimer > 0) dmgMult *= 1.3;
-        if (victim.team === 'MUTANT' && progression.hasGear('red_dragon_doll')) dmgMult *= 1.2;
-        const dmg = Math.round(w.damage * dmgMult);
-        this.matchStats.shotsHit++;
-        this.hitMarkerTimer = 0.16;
-        this.hitMarkerHead = isHead;
-        sound.playHitmarker(isHead);
-        this.vfx.spawnImpact(hit.point, true, isHead);
+      this.raycaster.set(origin, dir);
+      const wallHits = this.raycaster.intersectObjects(this.mapData.shootables, false);
+      const wallDist = wallHits.length > 0 ? wallHits[0].distance : this.raycaster.far;
+      const entHits = this.raycaster.intersectObjects(targets, false);
 
-        // Comic Hit Effect ("BAM!" / "CRIT!" / "WOAH!") when equipped!
-        if (progression.hasGear('hit_effect_bam') && this.cb.onHitEffect) {
-          this.cb.onHitEffect({ isHead, damage: dmg });
+      if (pi === 0) this.matchStats.shotsFired++;
+      let endPoint = origin.clone().addScaledVector(dir, Math.min(wallDist, 85));
+
+      if (entHits.length > 0 && entHits[0].distance < wallDist) {
+        const hit = entHits[0];
+        endPoint = hit.point.clone();
+        const victim = this.entities.get(hit.object.userData.entityId);
+        if (victim && victim.alive) {
+          const isHead = hit.object.userData.hitbox === 'head';
+          let dmgMult = isHead ? w.headMult : 1;
+          if (isMorphFire) dmgMult *= 1.12;
+          if (this.supplyBoostTimer > 0) dmgMult *= 1.3;
+          if (victim.team === 'MUTANT' && progression.hasGear('red_dragon_doll')) dmgMult *= 1.2;
+          const dmg = Math.round(w.damage * dmgMult);
+          anyHit = true;
+          if (isHead) anyHead = true;
+          totalDamageShown += dmg;
+          this.vfx.spawnImpact(hit.point, true, isHead);
+
+          if (victim.team === 'MUTANT') {
+            const kb = dir.clone().setY(0).normalize().multiplyScalar(w.type === 'shotgun' ? 0.55 : w.id === 'thompson' ? 1.4 : 0.9);
+            victim.pos.add(kb);
+          }
+
+          this.applyDamage({
+            attacker: this.localPlayer,
+            victim,
+            damage: dmg,
+            isHeadshot: isHead,
+            weaponId: w.id,
+            hitPoint: hit.point
+          });
         }
-
-        // Knockback mutants in Zombie mode!
-        if (victim.team === 'MUTANT') {
-          const kb = dir.clone().setY(0).normalize().multiplyScalar(w.id === 'thompson' ? 1.4 : 0.9);
-          victim.pos.add(kb);
+      } else if (wallHits.length > 0 && w.type !== 'melee') {
+        const wh = wallHits[0];
+        if (pi < 3) this.vfx.spawnImpact(wh.point, false, false);
+        if (wh.face && pi < 4) {
+          const n = wh.face.normal.clone().transformDirection(wh.object.matrixWorld).normalize();
+          this.vfx.spawnBulletHole(wh.point, n);
         }
-
-        this.applyDamage({
-          attacker: this.localPlayer,
-          victim,
-          damage: dmg,
-          isHeadshot: isHead,
-          weaponId: w.id,
-          hitPoint: hit.point
-        });
       }
-    } else if (wallHits.length > 0 && w.type !== 'melee') {
-      const wh = wallHits[0];
-      this.vfx.spawnImpact(wh.point, false, false);
-      if (wh.face) {
-        const n = wh.face.normal.clone().transformDirection(wh.object.matrixWorld).normalize();
-        this.vfx.spawnBulletHole(wh.point, n);
+
+      if (w.type !== 'melee' && pi < 4) {
+        this.vfx.spawnTracer(muzzlePos, endPoint, tracerColor);
+        if (pi === 0 && this.network && this.network.connected) {
+          this.network.sendFire(muzzlePos, endPoint, w.id);
+        }
       }
     }
 
-    // Bullet tracer + ejecting brass shell casing!
-    if (w.type !== 'melee') {
-      const muzzlePos = origin.clone()
-        .add(new THREE.Vector3(0.16, -0.1, -0.6).applyQuaternion(this.camera.quaternion));
-      const tracerColor = w.skinStyle === 'beast' ? 0x38bdf8 : w.skinStyle === 'inferno' ? 0xf97316 : 0xfde047;
-      this.vfx.spawnTracer(muzzlePos, endPoint, tracerColor);
-      this.vfx.spawnShellCasing(this.camera);
-
-      if (this.network && this.network.connected) {
-        this.network.sendFire(muzzlePos, endPoint, w.id);
+    if (anyHit) {
+      this.matchStats.shotsHit++;
+      this.hitMarkerTimer = 0.16;
+      this.hitMarkerHead = anyHead;
+      sound.playHitmarker(anyHead);
+      if (progression.hasGear('hit_effect_bam') && this.cb.onHitEffect) {
+        this.cb.onHitEffect({ isHead: anyHead, damage: totalDamageShown });
       }
+    }
+
+    if (w.type !== 'melee') {
+      this.vfx.spawnShellCasing(this.camera);
     }
 
     // Auto-reload if mag empty

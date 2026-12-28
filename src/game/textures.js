@@ -436,6 +436,52 @@ export function getCamoTexture(team = 'GR') {
   });
 }
 
+export function createRealisticEnvMap(renderer) {
+  // Generates a procedural daylight studio/sky reflection cubemap via PMREM
+  // so metallic guns, gold skins, chrome pistols & containers have real specular reflections!
+  const pmrem = new THREE.PMREMGenerator(renderer);
+  const envScene = new THREE.Scene();
+  envScene.background = new THREE.Color(0x5da9e9);
+
+  const skySphere = new THREE.Mesh(
+    new THREE.SphereGeometry(20, 16, 12),
+    new THREE.MeshBasicMaterial({ map: getSkyTexture('industrial-depot'), side: THREE.BackSide })
+  );
+  envScene.add(skySphere);
+
+  // Bright overhead studio key strips for crisp metallic gun highlights
+  const stripMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+  const s1 = new THREE.Mesh(new THREE.PlaneGeometry(14, 4), stripMat);
+  s1.position.set(0, 12, 6); s1.lookAt(0, 0, 0);
+  const s2 = new THREE.Mesh(new THREE.PlaneGeometry(10, 3), new THREE.MeshBasicMaterial({ color: 0xffe4b5 }));
+  s2.position.set(10, 8, -8); s2.lookAt(0, 0, 0);
+  envScene.add(s1, s2);
+
+  const target = pmrem.fromScene(envScene, 0.04);
+  pmrem.dispose();
+  return target.texture;
+}
+
+export function getBumpTexture(key = 'metal') {
+  return makeCanvasTexture(`bump_${key}`, 256, (ctx, s) => {
+    ctx.fillStyle = '#808080';
+    ctx.fillRect(0, 0, s, s);
+    if (key === 'metal') {
+      for (let y = 0; y < s; y += 2) {
+        const v = 115 + Math.floor(Math.random() * 28);
+        ctx.fillStyle = `rgb(${v},${v},${v})`;
+        ctx.fillRect(0, y, s, 2);
+      }
+    } else {
+      for (let i = 0; i < 900; i++) {
+        const v = 90 + Math.floor(Math.random() * 80);
+        ctx.fillStyle = `rgb(${v},${v},${v})`;
+        ctx.fillRect(Math.random() * s, Math.random() * s, 5, 5);
+      }
+    }
+  });
+}
+
 export function getSiteDecalTexture(label = 'A', accent = '#ef4444') {
   return makeCanvasTexture(`site_${label}_${accent}`, 256, (ctx, s) => {
     ctx.clearRect(0, 0, s, s);

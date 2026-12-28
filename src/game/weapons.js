@@ -7,13 +7,16 @@
 // ============================================================
 import * as THREE from 'three';
 import { WEAPONS } from './constants.js';
-import { getWeaponSkinTexture } from './textures.js';
+import { getWeaponSkinTexture, getBumpTexture } from './textures.js';
 
 function getSkinMaterials(skinStyle, isPhantomMorph = false) {
+  const metalBump = getBumpTexture('metal');
   const darkMetal = new THREE.MeshStandardMaterial({
     map: getWeaponSkinTexture('tactical'),
-    roughness: 0.32,
-    metalness: 0.82
+    bumpMap: metalBump,
+    bumpScale: 0.008,
+    roughness: 0.28,
+    metalness: 0.88
   });
   const gripMat = new THREE.MeshStandardMaterial({ color: 0x151921, roughness: 0.65, metalness: 0.35 });
 
@@ -189,6 +192,162 @@ function getSkinMaterials(skinStyle, isPhantomMorph = false) {
   };
 }
 
+// Standalone 3D Weapon Mesh Builder (used by BOTH First-Person ViewModel AND 3D Shop Preview!)
+export function buildWeapon3DMesh(weaponId, isPhantomMorph = false) {
+  const w = WEAPONS[weaponId] || WEAPONS.m4a1;
+  const useMorph = Boolean(isPhantomMorph && w.morphable);
+  const mats = getSkinMaterials(w.skinStyle, useMorph);
+  const g = new THREE.Group();
+
+  const addPart = (geo, mat, x, y, z, rx = 0, ry = 0, rz = 0) => {
+    const m = new THREE.Mesh(geo, mat);
+    m.position.set(x, y, z);
+    m.rotation.set(rx, ry, rz);
+    g.add(m);
+    return m;
+  };
+
+  if (w.type === 'rifle' || w.type === 'smg' || w.type === 'shotgun' || w.type === 'mg') {
+    if (weaponId === 'gatling_inferno') {
+      // 6-Barrel Rotary Gatling Minigun!
+      addPart(new THREE.BoxGeometry(0.12, 0.13, 0.34), mats.body, 0, 0, 0.06);
+      addPart(new THREE.BoxGeometry(0.14, 0.025, 0.16), mats.accent, 0, 0.095, 0.05);
+      for (let i = 0; i < 6; i++) {
+        const ang = (i / 6) * Math.PI * 2;
+        addPart(new THREE.CylinderGeometry(0.011, 0.011, 0.56, 8), i % 2 ? mats.trim : mats.accent, Math.cos(ang) * 0.036, 0.005 + Math.sin(ang) * 0.036, -0.36, Math.PI / 2);
+      }
+      addPart(new THREE.CylinderGeometry(0.052, 0.052, 0.03, 12), mats.accent, 0, 0.005, -0.25, Math.PI / 2);
+      addPart(new THREE.CylinderGeometry(0.052, 0.052, 0.03, 12), mats.accent, 0, 0.005, -0.54, Math.PI / 2);
+      addPart(new THREE.BoxGeometry(0.11, 0.14, 0.16), mats.accent, 0, -0.11, 0.02);
+    } else {
+      // Sculpted lower & upper receiver
+      const recW = w.type === 'mg' ? 0.088 : 0.068;
+      addPart(new THREE.BoxGeometry(recW, 0.084, 0.38), mats.body, 0, 0, 0.01);
+      addPart(new THREE.BoxGeometry(recW - 0.008, 0.032, 0.34), mats.accent, 0, 0.05, -0.01);
+
+      // Optics / Carry handle / Holographic red dot glass
+      if (weaponId.startsWith('m4a1') || weaponId === 'hero_railgun') {
+        addPart(new THREE.BoxGeometry(0.032, 0.02, 0.2), mats.body, 0, 0.095, 0.01);
+        addPart(new THREE.BoxGeometry(0.032, 0.045, 0.03), mats.body, 0, 0.072, 0.09);
+        addPart(new THREE.BoxGeometry(0.032, 0.045, 0.03), mats.body, 0, 0.072, -0.07);
+        addPart(new THREE.ConeGeometry(0.022, 0.075, 3), mats.accent, 0, 0.062, -0.42);
+      } else {
+        // Holo Red-Dot sight frame + glowing red aiming dot!
+        addPart(new THREE.BoxGeometry(0.044, 0.038, 0.068), mats.trim, 0, 0.076, 0.02);
+        addPart(new THREE.BoxGeometry(0.008, 0.008, 0.004), new THREE.MeshBasicMaterial({ color: 0xff2222 }), 0, 0.078, 0.02);
+        addPart(new THREE.BoxGeometry(0.022, 0.036, 0.022), mats.trim, 0, 0.054, -0.4);
+      }
+
+      // Ribbed cylindrical handguard (or shotgun pump!)
+      addPart(new THREE.CylinderGeometry(0.034, 0.036, 0.26, 12), mats.accent, 0, 0.006, -0.27, Math.PI / 2);
+      for (let r = 0; r < 6; r++) {
+        addPart(new THREE.TorusGeometry(0.037, 0.005, 6, 12), mats.trim, 0, 0.006, -0.17 - r * 0.038);
+      }
+
+      // Barrel + Under-barrel tube (for shotguns) + Silencer
+      const barrelLen = w.silenced ? 0.26 : 0.25;
+      addPart(new THREE.CylinderGeometry(0.013, 0.015, barrelLen, 10), mats.trim, 0, 0.014, -0.47, Math.PI / 2);
+      if (w.type === 'shotgun') {
+        addPart(new THREE.CylinderGeometry(0.016, 0.016, 0.34, 10), mats.body, 0, -0.018, -0.36, Math.PI / 2);
+      }
+      if (w.silenced) {
+        addPart(new THREE.CylinderGeometry(0.021, 0.021, 0.21, 12), mats.body, 0, 0.014, -0.59, Math.PI / 2);
+      } else {
+        addPart(new THREE.CylinderGeometry(0.018, 0.015, 0.055, 8), mats.accent, 0, 0.014, -0.6, Math.PI / 2);
+      }
+
+      // Magazine (Drum for Thompson/AA12, Box for M249, Curved for Rifles/SMGs)
+      if (weaponId === 'thompson' || weaponId === 'aa12_buster') {
+        addPart(new THREE.CylinderGeometry(0.08, 0.08, 0.055, 16), mats.accent, 0, -0.095, -0.08, Math.PI / 2);
+      } else if (w.type === 'mg') {
+        addPart(new THREE.BoxGeometry(0.11, 0.13, 0.14), mats.accent, 0, -0.1, -0.05);
+      } else {
+        addPart(new THREE.BoxGeometry(0.034, 0.165, 0.068), mats.trim, 0, -0.105, -0.06, 0.22);
+      }
+
+      // Pistol grip + buffer tube & stock
+      addPart(new THREE.BoxGeometry(0.04, 0.12, 0.05), mats.grip, 0, -0.09, 0.11, -0.26);
+      addPart(new THREE.CylinderGeometry(0.022, 0.022, 0.16, 8), mats.trim, 0, 0.005, 0.26, Math.PI / 2);
+      addPart(new THREE.BoxGeometry(0.048, 0.11, 0.12), mats.accent, 0, -0.02, 0.34);
+    }
+  } else if (w.type === 'sniper') {
+    const isBarrett = weaponId === 'barrett_m82a1';
+    addPart(new THREE.BoxGeometry(isBarrett ? 0.08 : 0.064, isBarrett ? 0.095 : 0.082, 0.54), mats.body, 0, 0, 0.02);
+    addPart(new THREE.CylinderGeometry(isBarrett ? 0.02 : 0.014, 0.02, 0.56, 10), mats.trim, 0, 0.018, -0.48, Math.PI / 2);
+    addPart(new THREE.BoxGeometry(isBarrett ? 0.065 : 0.038, isBarrett ? 0.044 : 0.036, 0.095), mats.accent, 0, 0.018, -0.76);
+    addPart(new THREE.CylinderGeometry(0.028, 0.022, 0.34, 14), mats.trim, 0, 0.098, -0.06, Math.PI / 2);
+    addPart(new THREE.CylinderGeometry(0.034, 0.034, 0.06, 14), mats.accent, 0, 0.098, -0.22, Math.PI / 2);
+    addPart(new THREE.BoxGeometry(0.048, 0.12, isBarrett ? 0.14 : 0.09), mats.trim, 0, -0.085, -0.06);
+    addPart(new THREE.BoxGeometry(0.06, 0.018, 0.018), mats.accent, 0.048, 0.03, 0.12);
+    addPart(new THREE.BoxGeometry(0.046, 0.11, 0.055), mats.grip, 0, -0.085, 0.15, -0.2);
+  } else if (w.type === 'pistol') {
+    const isCop = weaponId === 'cop357_dragon';
+    addPart(new THREE.BoxGeometry(isCop ? 0.062 : 0.052, isCop ? 0.075 : 0.064, isCop ? 0.22 : 0.28), mats.body, 0, 0.02, -0.06);
+    addPart(new THREE.BoxGeometry(0.044, 0.032, 0.24), mats.accent, 0, -0.022, -0.05);
+    if (w.silenced) {
+      addPart(new THREE.CylinderGeometry(0.016, 0.016, 0.16, 10), mats.trim, 0, 0.02, -0.26, Math.PI / 2);
+    }
+    addPart(new THREE.BoxGeometry(0.042, 0.125, 0.062), mats.grip, 0, -0.085, 0.03, -0.28);
+  } else if (w.type === 'melee') {
+    if (weaponId === 'mutant_claws') {
+      for (const side of [-1, 1]) {
+        const hand = new THREE.Group();
+        hand.position.set(side * 0.22 - 0.18, -0.08, -0.15);
+        hand.rotation.set(0.2, side * 0.35, side * -0.2);
+        hand.add(new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.07, 0.18), mats.body));
+        for (let c = -1; c <= 1; c++) {
+          const claw = new THREE.Mesh(new THREE.ConeGeometry(0.014, 0.24, 5), mats.accent);
+          claw.rotation.x = -Math.PI / 2 - 0.18;
+          claw.position.set(c * 0.028, 0.01, -0.18);
+          hand.add(claw);
+        }
+        g.add(hand);
+      }
+    } else if (weaponId === 'hero_dual_blades') {
+      for (const side of [-1, 1]) {
+        const bladeGrp = new THREE.Group();
+        bladeGrp.position.set(side * 0.24 - 0.2, -0.05, -0.14);
+        bladeGrp.rotation.set(0.22, side * 0.25, side * -0.18);
+        const hilt = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.02, 0.16, 8), mats.body);
+        const guard = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.02, 0.03), mats.accent);
+        guard.position.set(0, 0.08, 0);
+        const edge = new THREE.Mesh(new THREE.BoxGeometry(0.016, 0.42, 0.048), mats.accent);
+        edge.position.set(0, 0.29, -0.04); edge.rotation.x = -0.35;
+        const aura = new THREE.Mesh(new THREE.BoxGeometry(0.024, 0.44, 0.022), mats.trim);
+        aura.position.set(0, 0.29, -0.065); aura.rotation.x = -0.35;
+        bladeGrp.add(hilt, guard, edge, aura);
+        g.add(bladeGrp);
+      }
+    } else if (weaponId === 'katana_gold') {
+      addPart(new THREE.CylinderGeometry(0.015, 0.017, 0.2, 8), mats.grip, 0, -0.08, 0.02, 0.15);
+      addPart(new THREE.CylinderGeometry(0.042, 0.042, 0.012, 12), mats.accent, 0, 0.02, -0.01, 0.15);
+      addPart(new THREE.BoxGeometry(0.012, 0.032, 0.52), mats.body, 0, 0.08, -0.26, -0.15);
+      addPart(new THREE.BoxGeometry(0.016, 0.01, 0.52), mats.accent, 0, 0.095, -0.26, -0.15);
+    } else if (weaponId === 'bc_axe_beast') {
+      addPart(new THREE.CylinderGeometry(0.018, 0.022, 0.38, 8), mats.grip, 0, -0.02, -0.04, -0.25);
+      addPart(new THREE.BoxGeometry(0.022, 0.16, 0.15), mats.body, 0, 0.12, -0.14, -0.1);
+      addPart(new THREE.BoxGeometry(0.014, 0.2, 0.08), mats.accent, 0, 0.12, -0.22, -0.1);
+      addPart(new THREE.ConeGeometry(0.028, 0.11, 4), mats.accent, 0, 0.16, -0.03, Math.PI / 2);
+    } else {
+      addPart(new THREE.CylinderGeometry(0.018, 0.02, 0.14, 8), mats.grip, 0, -0.08, 0.02, 0.18);
+      addPart(new THREE.BoxGeometry(0.018, 0.055, 0.16), mats.body, 0, 0.02, -0.06, -0.35);
+      addPart(new THREE.BoxGeometry(0.016, 0.072, 0.22), mats.accent, 0, 0.052, -0.2, 0.22);
+    }
+  } else if (w.type === 'grenade') {
+    if (w.grenadeKind === 'smoke') {
+      addPart(new THREE.CylinderGeometry(0.045, 0.045, 0.14, 12), mats.body, 0, -0.01, -0.06);
+      addPart(new THREE.CylinderGeometry(0.047, 0.047, 0.028, 12), new THREE.MeshBasicMaterial({ color: 0x38bdf8 }), 0, -0.01, -0.06);
+      addPart(new THREE.TorusGeometry(0.02, 0.004, 6, 12), mats.accent, 0.024, 0.07, -0.06);
+    } else {
+      addPart(new THREE.SphereGeometry(0.062, 12, 10), mats.body, 0, -0.02, -0.06);
+      addPart(new THREE.CylinderGeometry(0.02, 0.02, 0.05, 8), mats.trim, 0, 0.055, -0.06);
+      addPart(new THREE.TorusGeometry(0.022, 0.004, 6, 12), mats.accent, 0.025, 0.06, -0.06);
+    }
+  }
+
+  return g;
+}
+
 export class ViewModelManager {
   constructor(camera) {
     this.camera = camera;
@@ -267,6 +426,11 @@ export class ViewModelManager {
       thumb.position.set(0.042, 0.065, -0.08);
       arm.add(thumb);
 
+      // Tactical wristwatch on left wrist for ultra-realistic FPS detail!
+      const watch = new THREE.Mesh(new THREE.BoxGeometry(0.065, 0.02, 0.048), new THREE.MeshStandardMaterial({ color: 0x0f172a, emissive: 0x22c55e, emissiveIntensity: 0.6 }));
+      watch.position.set(0.01, 0.032, 0.02);
+      arm.add(watch);
+
       g.add(arm);
     }
   }
@@ -289,130 +453,9 @@ export class ViewModelManager {
     }
 
     const w = WEAPONS[weaponId] || WEAPONS.m4a1;
-    const useMorph = Boolean(this.phantomMorph && w.morphable);
-    const mats = getSkinMaterials(w.skinStyle, useMorph);
-    const g = new THREE.Group();
-
-    const addPart = (geo, mat, x, y, z, rx = 0, ry = 0, rz = 0) => {
-      const m = new THREE.Mesh(geo, mat);
-      m.position.set(x, y, z);
-      m.rotation.set(rx, ry, rz);
-      g.add(m);
-      return m;
-    };
-
-    if (w.type === 'rifle' || w.type === 'smg') {
-      // Sculpted lower & upper receiver
-      addPart(new THREE.BoxGeometry(0.068, 0.082, 0.38), mats.body, 0, 0, 0.01);
-      addPart(new THREE.BoxGeometry(0.062, 0.032, 0.34), mats.accent, 0, 0.05, -0.01);
-
-      // Iconic M4A1 Carry Handle + Rear Sight (Images 1, 3, 4!) or AK Iron Sight (Image 2!)
-      if (weaponId.startsWith('m4a1') || weaponId === 'hero_railgun') {
-        addPart(new THREE.BoxGeometry(0.032, 0.02, 0.2), mats.body, 0, 0.095, 0.01);
-        addPart(new THREE.BoxGeometry(0.032, 0.045, 0.03), mats.body, 0, 0.072, 0.09);
-        addPart(new THREE.BoxGeometry(0.032, 0.045, 0.03), mats.body, 0, 0.072, -0.07);
-        // Classic triangle front iron sight post
-        addPart(new THREE.ConeGeometry(0.022, 0.075, 3), mats.accent, 0, 0.062, -0.42);
-      } else {
-        // AK/SMG sculpted top dust cover & iron sight
-        addPart(new THREE.CylinderGeometry(0.028, 0.03, 0.3, 10), mats.accent, 0, 0.042, 0.02, Math.PI / 2);
-        addPart(new THREE.BoxGeometry(0.024, 0.04, 0.024), mats.trim, 0, 0.055, -0.42);
-      }
-
-      // Ribbed cylindrical handguard (signature CrossFire M4/AK detail!)
-      addPart(new THREE.CylinderGeometry(0.034, 0.036, 0.25, 12), mats.accent, 0, 0.006, -0.27, Math.PI / 2);
-      for (let r = 0; r < 6; r++) {
-        addPart(new THREE.TorusGeometry(0.036, 0.005, 6, 12), mats.trim, 0, 0.006, -0.17 - r * 0.038);
-      }
-
-      // Precision Barrel + Silencer / Muzzle Brake
-      const barrelLen = w.silenced ? 0.26 : 0.24;
-      addPart(new THREE.CylinderGeometry(0.012, 0.014, barrelLen, 10), mats.trim, 0, 0.012, -0.47, Math.PI / 2);
-      if (w.silenced) {
-        addPart(new THREE.CylinderGeometry(0.021, 0.021, 0.2, 12), mats.body, 0, 0.012, -0.58, Math.PI / 2);
-      } else {
-        addPart(new THREE.CylinderGeometry(0.018, 0.015, 0.055, 8), mats.accent, 0, 0.012, -0.6, Math.PI / 2);
-      }
-
-      // Magazine
-      if (weaponId === 'thompson') {
-        addPart(new THREE.CylinderGeometry(0.078, 0.078, 0.05, 16), mats.accent, 0, -0.095, -0.08, Math.PI / 2);
-      } else {
-        addPart(new THREE.BoxGeometry(0.034, 0.165, 0.068), mats.trim, 0, -0.105, -0.06, 0.22);
-      }
-
-      // Pistol grip + buffer tube & stock
-      addPart(new THREE.BoxGeometry(0.04, 0.12, 0.05), mats.grip, 0, -0.09, 0.11, -0.26);
-      addPart(new THREE.CylinderGeometry(0.022, 0.022, 0.16, 8), mats.trim, 0, 0.005, 0.26, Math.PI / 2);
-      addPart(new THREE.BoxGeometry(0.048, 0.11, 0.12), mats.accent, 0, -0.02, 0.34);
-
-      // First-person gloved support hand cradling the handguard!
+    const g = buildWeapon3DMesh(weaponId, this.phantomMorph);
+    if (w.type !== 'melee' && w.type !== 'grenade') {
       this._buildFirstPersonArm(g, true);
-    } else if (w.type === 'sniper') {
-      addPart(new THREE.BoxGeometry(0.064, 0.082, 0.52), mats.body, 0, 0, 0.02);
-      addPart(new THREE.CylinderGeometry(0.014, 0.018, 0.54, 10), mats.trim, 0, 0.018, -0.47, Math.PI / 2);
-      addPart(new THREE.BoxGeometry(0.036, 0.036, 0.075), mats.accent, 0, 0.018, -0.74);
-      // Sniper optics tube + lenses
-      addPart(new THREE.CylinderGeometry(0.027, 0.022, 0.34, 14), mats.trim, 0, 0.095, -0.06, Math.PI / 2);
-      addPart(new THREE.CylinderGeometry(0.033, 0.033, 0.06, 14), mats.accent, 0, 0.095, -0.22, Math.PI / 2);
-      addPart(new THREE.BoxGeometry(0.042, 0.11, 0.09), mats.trim, 0, -0.08, -0.06);
-      addPart(new THREE.BoxGeometry(0.06, 0.018, 0.018), mats.accent, 0.048, 0.03, 0.12);
-      addPart(new THREE.BoxGeometry(0.046, 0.11, 0.055), mats.grip, 0, -0.085, 0.15, -0.2);
-      this._buildFirstPersonArm(g, true);
-    } else if (w.type === 'pistol') {
-      addPart(new THREE.BoxGeometry(0.052, 0.064, 0.28), mats.body, 0, 0.02, -0.06);
-      addPart(new THREE.BoxGeometry(0.044, 0.032, 0.26), mats.accent, 0, -0.022, -0.05);
-      addPart(new THREE.BoxGeometry(0.042, 0.125, 0.062), mats.grip, 0, -0.085, 0.03, -0.28);
-      this._buildFirstPersonArm(g, true);
-    } else if (w.type === 'melee') {
-      if (weaponId === 'mutant_claws') {
-        for (const side of [-1, 1]) {
-          const hand = new THREE.Group();
-          hand.position.set(side * 0.22 - 0.18, -0.08, -0.15);
-          hand.rotation.set(0.2, side * 0.35, side * -0.2);
-          const palm = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.07, 0.18), mats.body);
-          hand.add(palm);
-          for (let c = -1; c <= 1; c++) {
-            const claw = new THREE.Mesh(new THREE.ConeGeometry(0.014, 0.24, 5), mats.accent);
-            claw.rotation.x = -Math.PI / 2 - 0.18;
-            claw.position.set(c * 0.028, 0.01, -0.18);
-            hand.add(claw);
-          }
-          g.add(hand);
-        }
-      } else if (weaponId === 'hero_dual_blades') {
-        // SONG KIẾM QUANG NĂNG HERO (Dual Plasma Blades like Image 1!)
-        for (const side of [-1, 1]) {
-          const bladeGrp = new THREE.Group();
-          bladeGrp.position.set(side * 0.24 - 0.2, -0.05, -0.14);
-          bladeGrp.rotation.set(0.22, side * 0.25, side * -0.18);
-          const hilt = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.02, 0.16, 8), mats.body);
-          const guard = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.02, 0.03), mats.accent);
-          guard.position.set(0, 0.08, 0);
-          const edge = new THREE.Mesh(new THREE.BoxGeometry(0.016, 0.42, 0.048), mats.accent);
-          edge.position.set(0, 0.29, -0.04);
-          edge.rotation.x = -0.35;
-          const aura = new THREE.Mesh(new THREE.BoxGeometry(0.024, 0.44, 0.022), mats.trim);
-          aura.position.set(0, 0.29, -0.065);
-          aura.rotation.x = -0.35;
-          bladeGrp.add(hilt, guard, edge, aura);
-          g.add(bladeGrp);
-        }
-      } else if (weaponId === 'bc_axe_beast') {
-        // B.C AXE BORN BEAST2 VVIP (Battle Axe!)
-        addPart(new THREE.CylinderGeometry(0.018, 0.022, 0.38, 8), mats.grip, 0, -0.02, -0.04, -0.25);
-        addPart(new THREE.BoxGeometry(0.022, 0.16, 0.15), mats.body, 0, 0.12, -0.14, -0.1);
-        addPart(new THREE.BoxGeometry(0.014, 0.2, 0.08), mats.accent, 0, 0.12, -0.22, -0.1);
-        addPart(new THREE.ConeGeometry(0.028, 0.11, 4), mats.accent, 0, 0.16, -0.03, Math.PI / 2);
-      } else {
-        addPart(new THREE.CylinderGeometry(0.018, 0.02, 0.14, 8), mats.grip, 0, -0.08, 0.02, 0.18);
-        addPart(new THREE.BoxGeometry(0.018, 0.055, 0.16), mats.body, 0, 0.02, -0.06, -0.35);
-        addPart(new THREE.BoxGeometry(0.016, 0.072, 0.22), mats.accent, 0, 0.052, -0.2, 0.22);
-      }
-    } else if (w.type === 'grenade') {
-      addPart(new THREE.SphereGeometry(0.062, 12, 10), mats.body, 0, -0.02, -0.06);
-      addPart(new THREE.CylinderGeometry(0.02, 0.02, 0.05, 8), mats.trim, 0, 0.055, -0.06);
-      addPart(new THREE.TorusGeometry(0.022, 0.004, 6, 12), mats.accent, 0.025, 0.06, -0.06);
     }
 
     // Multi-layered Volumetric Muzzle Flash Flame (CrossFire Legends Image 2 & 4!)
@@ -647,10 +690,37 @@ export class VFXManager {
     }
   }
 
-  spawnGrenade(origin, velocity, ownerId, team, onExplode) {
+  spawnSmokeCloud(pos) {
+    // 3D Tactical Volumetric Smoke Grenade Screen (10 seconds duration!)
+    for (let i = 0; i < 14; i++) {
+      const r = 1.6 + Math.random() * 1.4;
+      const geo = new THREE.DodecahedronGeometry(r, 1);
+      const mat = new THREE.MeshStandardMaterial({
+        color: 0xdbe4ee,
+        roughness: 1.0,
+        transparent: true,
+        opacity: 0.76,
+        depthWrite: false
+      });
+      const m = new THREE.Mesh(geo, mat);
+      m.position.set(
+        pos.x + (Math.random() - 0.5) * 4.5,
+        1.1 + Math.random() * 2.2,
+        pos.z + (Math.random() - 0.5) * 4.5
+      );
+      this.scene.add(m);
+      this.tracers.push({ mesh: m, life: 9.5, maxLife: 9.5, smoke: true });
+    }
+  }
+
+  spawnGrenade(origin, velocity, ownerId, team, onExplode, grenadeKind = 'he') {
     const mesh = new THREE.Mesh(
       new THREE.SphereGeometry(0.11, 8, 8),
-      new THREE.MeshStandardMaterial({ color: 0x3f6212, emissive: 0xef4444, emissiveIntensity: 0.6 })
+      new THREE.MeshStandardMaterial({
+        color: grenadeKind === 'smoke' ? 0x475569 : 0x3f6212,
+        emissive: grenadeKind === 'smoke' ? 0x38bdf8 : 0xef4444,
+        emissiveIntensity: 0.65
+      })
     );
     mesh.position.copy(origin);
     this.scene.add(mesh);
@@ -659,7 +729,8 @@ export class VFXManager {
       vel: velocity.clone(),
       ownerId,
       team,
-      fuse: 2.0,
+      grenadeKind,
+      fuse: grenadeKind === 'smoke' ? 1.5 : 2.0,
       onExplode
     });
   }
@@ -675,10 +746,13 @@ export class VFXManager {
         this.tracers.splice(i, 1);
       } else {
         const ratio = t.life / t.maxLife;
-        t.mesh.material.opacity = ratio;
+        t.mesh.material.opacity = t.smoke ? Math.min(0.76, ratio * 2.4) : ratio;
         if (t.expand) {
           const s = 1 + (1 - ratio) * 10;
           t.mesh.scale.set(s, s, s);
+        } else if (t.smoke) {
+          t.mesh.rotation.y += dt * 0.35;
+          t.mesh.position.y += dt * 0.08;
         }
       }
     }
@@ -757,8 +831,12 @@ export class VFXManager {
         gr.mesh.geometry.dispose();
         gr.mesh.material.dispose();
         this.grenades.splice(i, 1);
-        this.spawnExplosion(pos);
-        if (gr.onExplode) gr.onExplode(pos, gr.ownerId, gr.team);
+        if (gr.grenadeKind === 'smoke') {
+          this.spawnSmokeCloud(pos);
+        } else {
+          this.spawnExplosion(pos);
+        }
+        if (gr.onExplode) gr.onExplode(pos, gr.ownerId, gr.team, gr.grenadeKind);
       }
     }
   }

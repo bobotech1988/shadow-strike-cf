@@ -3,18 +3,23 @@
 // Lobby, Online Room Browser, VIP Armory, Gacha, Combat & Mobile HUD
 // ============================================================
 import './style.css';
-import { GAME_MODES, MAPS, WEAPONS, FACTIONS, CHARACTERS, TACTICAL_GEAR, VVIP_SELECT_WEAPONS } from './game/constants.js';
+import { GAME_MODES, MAPS, WEAPONS, FACTIONS, CHARACTERS, TACTICAL_GEAR, VVIP_SELECT_WEAPONS, WEAPON_CATEGORIES } from './game/constants.js';
 import { GameEngine } from './game/engine.js';
 import { NetworkClient } from './game/network.js';
 import { progression } from './game/progression.js';
 import { sound } from './game/audio.js';
+import { renderWeaponSVG, renderCharacterSVG } from './game/art2d.js';
+import { weaponPreview3D } from './game/preview3d.js';
 
 const app = document.getElementById('app');
 
 const state = {
   screen: 'lobby', // 'lobby' | 'game'
-  tab: 'play', // 'play' | 'armory' | 'gacha' | 'settings'
+  tab: 'play', // 'play' | 'shop' | 'armory' | 'gacha' | 'settings'
   armorySubTab: 'weapons', // 'weapons' | 'characters' | 'gear'
+  weaponCategory: 'all',
+  previewWeaponId: 'm4a1_transformer',
+  previewPhantom: false,
   selectedMode: 'tdm',
   selectedMap: 'crossroad',
   selectedTeam: 'GR',
@@ -489,6 +494,7 @@ function copyInviteLink() {
 // Launch & Leave Match
 // ============================================================
 function launchMatch(room = null) {
+  weaponPreview3D.stop();
   sound.init();
   state.screen = 'game';
   state.killFeed = [];
@@ -847,8 +853,9 @@ function renderLobby() {
 
       <nav class="nav-tabs">
         <button class="nav-tab ${state.tab === 'play' ? 'active' : ''}" data-tab="play">⚔ CHIẾN TRƯỜNG</button>
-        <button class="nav-tab ${state.tab === 'armory' ? 'active' : ''}" data-tab="armory">🔫 KHO ĐỒ VIP</button>
-        <button class="nav-tab ${state.tab === 'gacha' ? 'active' : ''}" data-tab="gacha">🎁 HÒM BÁU VẬT</button>
+        <button class="nav-tab ${state.tab === 'shop' ? 'active' : ''}" data-tab="shop">🛒 CỬA HÀNG SÚNG</button>
+        <button class="nav-tab ${state.tab === 'armory' ? 'active' : ''}" data-tab="armory">🔫 KHO ĐỒ & BALO</button>
+        <button class="nav-tab ${state.tab === 'gacha' ? 'active' : ''}" data-tab="gacha">🎁 BÁU VẬT VVIP</button>
         <button class="nav-tab ${state.tab === 'settings' ? 'active' : ''}" data-tab="settings">⚙ NHIỆM VỤ & CÀI ĐẶT</button>
       </nav>
 
@@ -868,11 +875,16 @@ function renderLobby() {
 
     <main class="lobby-content">
       ${state.tab === 'play' ? renderPlayTab() : ''}
+      ${state.tab === 'shop' ? renderShopTab() : ''}
       ${state.tab === 'armory' ? renderArmoryTab() : ''}
       ${state.tab === 'gacha' ? renderGachaTab() : ''}
       ${state.tab === 'settings' ? renderSettingsTab() : ''}
     </main>
   `;
+
+  if (state.tab !== 'shop' && !(state.tab === 'armory' && state.armorySubTab === 'weapons')) {
+    weaponPreview3D.stop();
+  }
 
   // Tab bindings
   els.lobby.querySelectorAll('.nav-tab').forEach((b) => {
@@ -885,6 +897,7 @@ function renderLobby() {
   });
 
   if (state.tab === 'play') bindPlayTab();
+  if (state.tab === 'shop') bindShopTab();
   if (state.tab === 'armory') bindArmoryTab();
   if (state.tab === 'gacha') bindGachaTab();
   if (state.tab === 'settings') bindSettingsTab();
@@ -1051,19 +1064,198 @@ function bindPlayTab() {
   });
 }
 
-function renderArmoryTab() {
+function getCatalogWeapons(onlyOwned = false) {
+  const ownedSet = new Set(progression.profile.ownedWeapons);
+  return Object.values(WEAPONS).filter((w) => {
+    if (w.category === 'special') return false;
+    if (onlyOwned && !ownedSet.has(w.id)) return false;
+    if (state.weaponCategory !== 'all' && w.category !== state.weaponCategory) return false;
+    return true;
+  });
+}
+
+function render3DShowcaseCard(weaponId) {
   const p = progression.profile;
-  const sub = state.armorySubTab || 'weapons';
+  const w = WEAPONS[weaponId] || WEAPONS.m4a1_transformer;
+  const owned = p.ownedWeapons.includes(w.id);
+  const eqSet = new Set([p.loadout.primary, p.loadout.secondary, p.loadout.melee, p.loadout.grenade]);
+  const equipped = eqSet.has(w.id);
+  const dmgEff = w.pellets ? `${w.damage}x${w.pellets}` : w.damage;
+  const dmgPct = Math.min(100, Math.round(((w.pellets ? w.damage * w.pellets : w.damage) / 176) * 100));
+  const rpmPct = Math.min(100, Math.round(((w.fireRate || 100) / 1020) * 100));
+  const stabPct = Math.max(18, Math.min(100, Math.round((1 - (w.recoilPitch || 0.015) * 10) * 100)));
+
+  return `
+    <div class="shop-showcase">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+        <span style="font-family:Orbitron;font-size:11px;color:#38bdf8;letter-spacing:1.2px;">XEM TRƯỚC MÔ HÌNH 3D</span>
+        ${w.morphable
+          ? `<button id="btn-preview-morph" class="btn-ghost" style="padding:3px 9px;font-size:11px;border-color:#38bdf8;color:#7dd3fc;">${state.previewPhantom ? '🔥 Xem Dạng Đỏ' : '❄ Thử Biến Hình'}</button>`
+          : `<span style="font-size:10px;color:#facc15;font-weight:800;">${(w.category || '').toUpperCase()}</span>`}
+      </div>
+      <div id="preview-3d-stage" class="preview-3d-stage"></div>
+
+      <div style="font-family:Orbitron;font-size:16px;font-weight:900;color:${w.vip ? '#fde047' : '#fff'};">${w.name}</div>
+      <p style="font-size:12px;color:#cbd5e1;margin:5px 0 10px;line-height:1.35;">${w.desc}</p>
+
+      <div style="display:flex;flex-direction:column;gap:6px;font-size:11.5px;color:#cbd5e1;margin-bottom:12px;">
+        <div>Sát thương (${dmgEff})<div class="stat-bar"><div class="stat-fill" style="width:${dmgPct}%"></div></div></div>
+        <div>Tốc độ bắn (${w.fireRate} RPM)<div class="stat-bar"><div class="stat-fill" style="width:${rpmPct}%"></div></div></div>
+        <div>Độ ổn định (${stabPct}%) • Băng đạn: ${w.magSize}/${w.reserve}<div class="stat-bar"><div class="stat-fill" style="width:${stabPct}%"></div></div></div>
+      </div>
+
+      ${equipped
+        ? `<button class="btn-ghost" style="width:100%;border-color:#38bdf8;color:#38bdf8;" disabled>✓ ĐANG TRANG BỊ TRONG BALO</button>`
+        : owned
+          ? `<button class="btn-secondary btn-equip" data-id="${w.id}" style="width:100%;">TRANG BỊ VÀO Ô [${w.slot}]</button>`
+          : `<button class="btn-primary btn-buy-weapon" data-id="${w.id}" style="width:100%;">🛒 MUA NGAY — ${(w.priceGP || 0).toLocaleString()} GP</button>`}
+    </div>
+  `;
+}
+
+function renderShopTab() {
+  const p = progression.profile;
+  const list = getCatalogWeapons(false);
+  const eqSet = new Set([p.loadout.primary, p.loadout.secondary, p.loadout.melee, p.loadout.grenade]);
 
   return `
     <div class="panel">
       <div class="panel-title">
-        <span>KHO ĐỒ VVIP — VŨ KHÍ, NHÂN VẬT & TRANG BỊ CHIẾN THUẬT</span>
+        <span>🛒 CỬA HÀNG SÚNG QUÂN DỤNG — ĐẦY ĐỦ CÁC THỂ LOẠI</span>
+        <span style="color:#facc15;font-family:Orbitron;">Số dư: ${p.gp.toLocaleString()} GP</span>
+      </div>
+
+      <div class="cat-bar">
+        ${WEAPON_CATEGORIES.map((c) => `
+          <button class="cat-pill ${state.weaponCategory === c.id ? 'active' : ''}" data-cat="${c.id}">${c.label}</button>
+        `).join('')}
+      </div>
+
+      <div class="shop-layout">
+        ${render3DShowcaseCard(state.previewWeaponId)}
+
+        <div class="armory-grid" style="grid-template-columns:repeat(auto-fill,minmax(225px,1fr));">
+          ${list.map((w) => {
+            const owned = p.ownedWeapons.includes(w.id);
+            const equipped = eqSet.has(w.id);
+            const selected = state.previewWeaponId === w.id;
+            return `
+              <div class="weapon-card ${w.vip ? 'vip' : ''} ${equipped ? 'equipped' : ''} ${selected ? 'selected-preview' : ''}" data-preview="${w.id}">
+                <div class="weapon-thumb" data-preview="${w.id}">
+                  ${renderWeaponSVG(w.id)}
+                </div>
+                <div style="display:flex;justify-content:space-between;align-items:center;gap:4px;">
+                  <strong style="font-size:13.5px;color:${w.rarity === 'vvip' ? '#fde047' : w.vip ? '#fb923c' : '#fff'};">${w.name}</strong>
+                  <span style="font-size:9.5px;font-weight:800;padding:2px 5px;border-radius:4px;background:${w.vip ? '#f59e0b' : '#334155'};color:${w.vip ? '#000' : '#cbd5e1'};">
+                    ${w.morphable ? '⚡VVIP' : (w.category || '').toUpperCase()}
+                  </span>
+                </div>
+                <div style="font-size:11px;color:#94a3b8;">
+                  DMG ${w.pellets ? `${w.damage}x${w.pellets}` : w.damage} • ${w.fireRate} RPM • Đạn ${w.magSize}/${w.reserve}
+                </div>
+                <div style="margin-top:4px;">
+                  ${equipped
+                    ? `<button class="btn-ghost" style="width:100%;padding:7px;font-size:12px;border-color:#38bdf8;color:#38bdf8;" disabled>✓ ĐANG CẦM</button>`
+                    : owned
+                      ? `<button class="btn-secondary btn-equip" data-id="${w.id}" style="width:100%;padding:7px;font-size:12px;">TRANG BỊ</button>`
+                      : `<button class="btn-primary btn-buy-weapon" data-id="${w.id}" style="width:100%;padding:7px;font-size:12px;">MUA ${(w.priceGP || 0).toLocaleString()} GP</button>`}
+                </div>
+              </div>
+            `;
+          }).join('')}
+        </div>
+      </div>
+    </div>
+  `;
+}
+
+function bindWeaponCatalogActions() {
+  const stage = document.getElementById('preview-3d-stage');
+  if (stage) {
+    weaponPreview3D.mount(stage, state.previewWeaponId, state.previewPhantom);
+  }
+
+  const morphBtn = document.getElementById('btn-preview-morph');
+  if (morphBtn) {
+    morphBtn.addEventListener('click', () => {
+      sound.playUIClick();
+      state.previewPhantom = !state.previewPhantom;
+      renderLobby();
+    });
+  }
+
+  els.lobby.querySelectorAll('.cat-pill').forEach((b) => {
+    b.addEventListener('click', () => {
+      sound.playUIClick();
+      state.weaponCategory = b.dataset.cat;
+      renderLobby();
+    });
+  });
+
+  els.lobby.querySelectorAll('[data-preview]').forEach((card) => {
+    card.addEventListener('click', (e) => {
+      if (e.target.closest('button')) return;
+      const wid = card.dataset.preview;
+      if (wid && wid !== state.previewWeaponId) {
+        sound.playUIClick();
+        state.previewWeaponId = wid;
+        state.previewPhantom = false;
+        renderLobby();
+      }
+    });
+  });
+
+  els.lobby.querySelectorAll('.btn-equip').forEach((b) => {
+    b.addEventListener('click', () => {
+      sound.playUIClick();
+      progression.equipWeapon(b.dataset.id);
+      state.previewWeaponId = b.dataset.id;
+      showToast(`Đã trang bị ${WEAPONS[b.dataset.id].name} vào Balo!`);
+      renderLobby();
+    });
+  });
+
+  els.lobby.querySelectorAll('.btn-buy-weapon').forEach((b) => {
+    b.addEventListener('click', () => {
+      const res = progression.buyWeapon(b.dataset.id);
+      if (res.ok) {
+        sound.playGachaWin();
+        state.previewWeaponId = b.dataset.id;
+        state.tickerMsg = `[${progression.profile.nickname}] vừa mua thành công [${res.weapon?.name || WEAPONS[b.dataset.id].name}] tại Cửa Hàng!`;
+      } else {
+        sound.playEmptyClick();
+      }
+      showToast(res.msg);
+      renderLobby();
+    });
+  });
+}
+
+function bindShopTab() {
+  bindWeaponCatalogActions();
+}
+
+function renderArmoryTab() {
+  const p = progression.profile;
+  const sub = state.armorySubTab || 'weapons';
+  const lo = p.loadout;
+
+  return `
+    <div class="panel">
+      <div class="panel-title">
+        <span>🔫 KHO ĐỒ & BALO TÁC CHIẾN 4 Ô</span>
         <span style="color:#facc15;">GP hiện có: ${p.gp.toLocaleString()} GP</span>
       </div>
 
+      <div class="loadout-bar">
+        <div class="loadout-slot"><div style="font-size:10px;color:#38bdf8;font-weight:800;">Ô [1] VŨ KHÍ CHÍNH</div><div style="font-weight:800;font-size:13px;color:#fde047;">${WEAPONS[lo.primary]?.name || '-'}</div></div>
+        <div class="loadout-slot"><div style="font-size:10px;color:#38bdf8;font-weight:800;">Ô [2] SÚNG LỤC</div><div style="font-weight:800;font-size:13px;">${WEAPONS[lo.secondary]?.name || '-'}</div></div>
+        <div class="loadout-slot"><div style="font-size:10px;color:#38bdf8;font-weight:800;">Ô [3] CẬN CHIẾN</div><div style="font-weight:800;font-size:13px;">${WEAPONS[lo.melee]?.name || '-'}</div></div>
+        <div class="loadout-slot"><div style="font-size:10px;color:#38bdf8;font-weight:800;">Ô [4] LỰU ĐẠN</div><div style="font-weight:800;font-size:13px;">${WEAPONS[lo.grenade]?.name || '-'}</div></div>
+      </div>
+
       <div class="subtab-bar">
-        <button class="subtab-btn ${sub === 'weapons' ? 'active' : ''}" data-sub="weapons">🔫 VŨ KHÍ VVIP (${p.ownedWeapons.length})</button>
+        <button class="subtab-btn ${sub === 'weapons' ? 'active' : ''}" data-sub="weapons">🔫 VŨ KHÍ ĐÃ SỞ HỮU (${p.ownedWeapons.length})</button>
         <button class="subtab-btn ${sub === 'characters' ? 'active' : ''}" data-sub="characters">🧑‍✈️ NHÂN VẬT VVIP (${(p.ownedCharacters || []).length}/5)</button>
         <button class="subtab-btn ${sub === 'gear' ? 'active' : ''}" data-sub="gear">🛡 TRANG BỊ & PHỤ KIỆN (${(p.equippedGear || []).length}/5)</button>
       </div>
@@ -1077,45 +1269,35 @@ function renderArmoryTab() {
 
 function renderArmoryWeapons() {
   const p = progression.profile;
-  const list = Object.values(WEAPONS).filter(
-    (w) => w.slot >= 1 && w.slot <= 3 && !['mutant_claws', 'hero_railgun', 'hero_dual_blades'].includes(w.id)
-  );
-  const eqSet = new Set([p.loadout.primary, p.loadout.secondary, p.loadout.melee]);
+  const list = getCatalogWeapons(true);
+  const eqSet = new Set([p.loadout.primary, p.loadout.secondary, p.loadout.melee, p.loadout.grenade]);
 
   return `
-    <div class="armory-grid">
-      ${list.map((w) => {
-        const owned = p.ownedWeapons.includes(w.id);
-        const equipped = eqSet.has(w.id);
-        const dmgPct = Math.min(100, Math.round((w.damage / 135) * 100));
-        const rpmPct = Math.min(100, Math.round(((w.fireRate || 100) / 850) * 100));
-        return `
-          <div class="weapon-card ${w.vip ? 'vip' : ''} ${equipped ? 'equipped' : ''}">
-            <div style="display:flex;justify-content:space-between;align-items:center;gap:4px;">
-              <strong style="font-size:14.5px;color:${w.rarity === 'vvip' ? '#fde047' : w.vip ? '#fb923c' : '#fff'};">${w.name}</strong>
-              <span style="font-size:10px;font-weight:800;padding:2px 6px;border-radius:4px;background:${w.rarity === 'vvip' ? 'linear-gradient(90deg,#f59e0b,#ef4444)' : w.vip ? '#f59e0b' : '#334155'};color:${w.vip ? '#000' : '#cbd5e1'};">
-                ${w.morphable ? '⚡ VVIP MORPH' : w.rarity === 'vvip' ? 'VVIP' : w.vip ? 'VIP' : `SLOT ${w.slot}`}
-              </span>
-            </div>
-            <p style="font-size:11.5px;color:#94a3b8;min-height:34px;">${w.desc}</p>
-            <div style="font-size:11px;color:#cbd5e1;">
-              Sát thương (${w.damage})
-              <div class="stat-bar"><div class="stat-fill" style="width:${dmgPct}%"></div></div>
-            </div>
-            <div style="font-size:11px;color:#cbd5e1;">
-              Tốc bắn (${w.fireRate} RPM) • Đạn: ${w.magSize}/${w.reserve}
-              <div class="stat-bar"><div class="stat-fill" style="width:${rpmPct}%"></div></div>
-            </div>
-            <div style="margin-top:6px;">
-              ${equipped
-                ? `<button class="btn-ghost" style="width:100%;border-color:#38bdf8;color:#38bdf8;" disabled>✓ ĐANG TRANG BỊ</button>`
-                : owned
-                  ? `<button class="btn-secondary btn-equip" data-id="${w.id}" style="width:100%;padding:9px;">TRANG BỊ NGAY</button>`
-                  : `<button class="btn-ghost btn-go-gacha" style="width:100%;color:#facc15;border-color:rgba(245,158,11,0.5);">🔒 MỞ TẠI BÁU VẬT / HỘP VVIP</button>`}
-            </div>
-          </div>
-        `;
-      }).join('')}
+    <div class="cat-bar">
+      ${WEAPON_CATEGORIES.map((c) => `
+        <button class="cat-pill ${state.weaponCategory === c.id ? 'active' : ''}" data-cat="${c.id}">${c.label}</button>
+      `).join('')}
+    </div>
+    <div class="shop-layout">
+      ${render3DShowcaseCard(state.previewWeaponId)}
+      <div class="armory-grid" style="grid-template-columns:repeat(auto-fill,minmax(220px,1fr));">
+        ${list.length === 0
+          ? `<div style="grid-column:1/-1;text-align:center;padding:28px;color:#94a3b8;">Bạn chưa có súng thuộc thể loại này. Vào <strong>🛒 CỬA HÀNG SÚNG</strong> để mua ngay!</div>`
+          : list.map((w) => {
+            const equipped = eqSet.has(w.id);
+            const selected = state.previewWeaponId === w.id;
+            return `
+              <div class="weapon-card ${w.vip ? 'vip' : ''} ${equipped ? 'equipped' : ''} ${selected ? 'selected-preview' : ''}" data-preview="${w.id}">
+                <div class="weapon-thumb" data-preview="${w.id}">${renderWeaponSVG(w.id)}</div>
+                <strong style="font-size:13.5px;color:${w.vip ? '#fde047' : '#fff'};">${w.name}</strong>
+                <div style="font-size:11px;color:#94a3b8;">DMG ${w.pellets ? `${w.damage}x${w.pellets}` : w.damage} • ${w.fireRate} RPM • Ô [${w.slot}]</div>
+                ${equipped
+                  ? `<button class="btn-ghost" style="width:100%;padding:7px;font-size:12px;border-color:#38bdf8;color:#38bdf8;" disabled>✓ ĐANG TRANG BỊ</button>`
+                  : `<button class="btn-secondary btn-equip" data-id="${w.id}" style="width:100%;padding:7px;font-size:12px;">TRANG BỊ NGAY</button>`}
+              </div>
+            `;
+          }).join('')}
+      </div>
     </div>
   `;
 }
@@ -1129,19 +1311,22 @@ function renderArmoryCharacters() {
         const active = p.equippedCharacter === c.id;
         return `
           <div class="weapon-card ${c.rarity === 'vvip' ? 'vip' : ''} ${active ? 'equipped' : ''}">
-            <div style="display:flex;justify-content:space-between;align-items:center;">
-              <strong style="font-size:16px;color:${c.accent};">${c.name}</strong>
-              <span style="font-size:10px;font-weight:900;padding:2px 7px;border-radius:4px;background:${c.rarity === 'vvip' ? '#f59e0b' : '#334155'};color:${c.rarity === 'vvip' ? '#000' : '#fff'};">${c.rarity.toUpperCase()}</span>
+            <div style="display:flex;gap:12px;align-items:center;">
+              <div class="char-thumb">${renderCharacterSVG(c.id)}</div>
+              <div style="flex:1;">
+                <strong style="font-size:15.5px;color:${c.accent};">${c.name}</strong>
+                <div style="font-size:11px;color:#cbd5e1;font-weight:700;">${c.title}</div>
+                <span style="display:inline-block;margin-top:4px;font-size:9.5px;font-weight:900;padding:2px 6px;border-radius:4px;background:${c.rarity === 'vvip' ? '#f59e0b' : '#334155'};color:${c.rarity === 'vvip' ? '#000' : '#fff'};">${c.rarity.toUpperCase()}</span>
+              </div>
             </div>
-            <div style="font-size:11.5px;color:#cbd5e1;font-weight:700;">${c.title}</div>
-            <p style="font-size:12px;color:#94a3b8;min-height:38px;">${c.perk}</p>
+            <p style="font-size:12px;color:#94a3b8;min-height:34px;">${c.perk}</p>
             <div style="font-size:11px;color:#e2e8f0;display:grid;grid-template-columns:1fr 1fr;gap:4px;">
               <span>⚡ Tốc chạy: +${Math.round((c.speedBonus - 1) * 100)}%</span>
               <span>🦘 Nhảy cao: +${Math.round((c.jumpBonus - 1) * 100)}%</span>
               <span>🔄 Nạp đạn: +${Math.round((c.reloadBonus - 1) * 100)}%</span>
               <span>🛡 Giáp AC: +${c.armorBonus}</span>
             </div>
-            <div style="margin-top:8px;">
+            <div style="margin-top:6px;">
               ${active
                 ? `<button class="btn-ghost" style="width:100%;border-color:#38bdf8;color:#38bdf8;" disabled>✓ ĐANG XUẤT TRẬN</button>`
                 : owned
@@ -1191,21 +1376,9 @@ function bindArmoryTab() {
       renderLobby();
     });
   });
-  els.lobby.querySelectorAll('.btn-equip').forEach((b) => {
-    b.addEventListener('click', () => {
-      sound.playUIClick();
-      progression.equipWeapon(b.dataset.id);
-      showToast(`Đã trang bị ${WEAPONS[b.dataset.id].name}!`);
-      renderLobby();
-    });
-  });
-  els.lobby.querySelectorAll('.btn-go-gacha').forEach((b) => {
-    b.addEventListener('click', () => {
-      sound.playUIClick();
-      state.tab = 'gacha';
-      renderLobby();
-    });
-  });
+  if (state.armorySubTab === 'weapons') {
+    bindWeaponCatalogActions();
+  }
   els.lobby.querySelectorAll('.btn-char').forEach((b) => {
     b.addEventListener('click', () => {
       const res = progression.buyOrEquipCharacter(b.dataset.id);

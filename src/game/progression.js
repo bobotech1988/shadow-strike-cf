@@ -9,7 +9,7 @@ const STORAGE_KEY = 'shadow_strike_cf_profile_v1';
 const DEFAULT_PROFILE = {
   nickname: 'ChiếnBinh_' + Math.floor(100 + Math.random() * 899),
   xp: 0,
-  gp: 4500, // Generous starter GP so players can unlock VVIP gear/characters/QCMM right away!
+  gp: 6500, // Generous starter GP so players can buy new Rifles/Snipers/Shotguns/MGs in the Shop!
   kills: 0,
   deaths: 0,
   headshots: 0,
@@ -132,8 +132,27 @@ class ProgressionManager {
     if (w.slot === 1) this.profile.loadout.primary = weaponId;
     else if (w.slot === 2) this.profile.loadout.secondary = weaponId;
     else if (w.slot === 3) this.profile.loadout.melee = weaponId;
+    else if (w.slot === 4) this.profile.loadout.grenade = weaponId;
     this.save();
     return true;
+  }
+
+  buyWeapon(weaponId) {
+    const w = WEAPONS[weaponId];
+    if (!w) return { ok: false, msg: 'Không tìm thấy vũ khí!' };
+    if (this.profile.ownedWeapons.includes(weaponId)) {
+      this.equipWeapon(weaponId);
+      return { ok: true, alreadyOwned: true, msg: `Đã trang bị ${w.name}!` };
+    }
+    const cost = w.priceGP || 0;
+    if (this.profile.gp < cost) {
+      return { ok: false, msg: `Cần ${cost.toLocaleString()} GP để mua ${w.name}!` };
+    }
+    this.profile.gp -= cost;
+    this.profile.ownedWeapons.push(weaponId);
+    this.equipWeapon(weaponId);
+    this.save();
+    return { ok: true, bought: true, weapon: w, msg: `🎉 Đã mua & trang bị ${w.name}!` };
   }
 
   buyOrEquipCharacter(charId) {
