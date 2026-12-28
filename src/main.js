@@ -35,10 +35,10 @@ let bannerTimer = null;
 let medalTimer = null;
 let toastTimer = null;
 
-// Set base-aware lobby background URL (works on localhost AND GitHub Pages subpath!)
+// Set absolute base-aware lobby background URL (works cleanly in CSS custom properties on subpath!)
 document.documentElement.style.setProperty(
   '--lobby-bg',
-  `url('${import.meta.env.BASE_URL}assets/lobby-bg.jpg')`
+  `url('${new URL('assets/lobby-bg.jpg', document.baseURI).href}')`
 );
 
 // Build persistent DOM skeleton
