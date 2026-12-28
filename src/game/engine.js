@@ -53,6 +53,8 @@ export class GameEngine {
       onSlot: (s) => this.switchSlot(s),
       onQuickSwitch: () => this.quickSwitch(),
       onQuickGrenade: () => this.switchSlot(4),
+      onMorph: () => this.toggleWeaponMorph(),
+      onElixir: () => this.useAwakeningElixir(),
       onWheelSlot: (dir) => this.cycleSlot(dir),
       onPointerLockChange: (locked) => {
         if (this.cb.onPointerLockChange) this.cb.onPointerLockChange(locked);
@@ -107,6 +109,11 @@ export class GameEngine {
     this.netSyncAccum = 0;
     this.hudAccum = 0;
     this.matchStats = { shotsFired: 0, shotsHit: 0 };
+    this.phantomMorph = false;
+    this.elixirCooldown = 0;
+    this.supplyBoostTimer = 0;
+    this.supplyCrates = [];
+    this.supplySpawnTimer = 14;
 
     // C4 Bomb state
     this.c4State = {
@@ -148,6 +155,11 @@ export class GameEngine {
     this.roundNum = 1;
     this.timeLeft = cfg.durationSec || cfg.roundDurationSec || 120;
     this.matchStats = { shotsFired: 0, shotsHit: 0 };
+    this.phantomMorph = false;
+    this.elixirCooldown = 0;
+    this.supplyBoostTimer = 0;
+    this.supplyCrates = [];
+    this.supplySpawnTimer = 14;
 
     // Apply player settings
     const s = progression.profile.settings;
@@ -170,7 +182,15 @@ export class GameEngine {
       scene: null
     });
 
+    // Apply VVIP Character + Tactical Gear max armor
+    const ch = progression.getCharacter();
+    const extraArmor = (ch.armorBonus || 0) + (progression.hasGear('vvip_armor') ? 25 : 0);
+    this.localPlayer.maxArmor = 100 + extraArmor;
+    this.localPlayer.armor = this.localPlayer.maxArmor;
+
     this._initLocalLoadout();
+    this.phantomMorph = false;
+    this.viewModel.setPhantomMorph(false);
     this.viewModel.setTeam(this.localPlayer.team);
     this._spawnEntity(this.localPlayer);
 
@@ -214,6 +234,7 @@ export class GameEngine {
     }
     this.vfx.clear();
     this._clearC4Mesh();
+    this._clearSupplyCrates();
     for (const ent of this.entities.values()) {
       ent.dispose();
     }
@@ -224,7 +245,7 @@ export class GameEngine {
     }
   }
 
-  _initLocalLoadout(overridePrimary = null, isMutant = false) {
+  _initLocalLoadout(overridePrimary = null, isMutant = false, isHero = false) {
     const lo = progression.profile.loadout;
     if (isMutant) {
       this.slots = {
@@ -237,14 +258,14 @@ export class GameEngine {
     this.slots = {
       1: this._makeSlotState(overridePrimary || lo.primary),
       2: this._makeSlotState(lo.secondary),
-      3: this._makeSlotState(lo.melee),
+      3: this._makeSlotState(isHero ? 'hero_dual_blades' : lo.melee),
       4: this._makeSlotState(lo.grenade)
     };
-    this.activeSlot = 1;
-    this.lastSlot = 2;
+    this.activeSlot = isHero ? 3 : 1;
+    this.lastSlot = isHero ? 1 : 2;
     this.reloading = false;
     this.reloadTimer = 0;
-    this.viewModel.buildWeapon(this.slots[1].id);
+    this.viewModel.buildWeapon(this.slots[this.activeSlot].id);
   }
 
   _makeSlotState(weaponId) {
@@ -301,9 +322,78 @@ export class GameEngine {
     if (slot.ammo >= w.magSize || slot.reserve <= 0) return;
 
     this.reloading = true;
-    this.reloadTimer = w.reloadTime;
+    const ch = progression.getCharacter();
+    this.reloadTimer = w.reloadTime / (ch.reloadBonus || 1.0);
     this.input.ads = false;
     sound.playReload();
+  }
+
+  toggleWeaponMorph() {
+    const w = this.getActiveWeapon();
+    if (!w || !w.morphable || !this.localPlayer?.alive) return;
+    this.phantomMorph = !this.phantomMorph;
+    this.viewModel.setPhantomMorph(this.phantomMorph);
+    sound.playGachaWin();
+    if (this.cb.onBanner) {
+      this.cb.onBanner({
+        title: this.phantomMorph ? '⚡ DẠNG HOLOGRAM BĂNG XANH!' : '🔥 DẠNG HỎA NGỤC CƯỜNG HÓA!',
+        sub: this.phantomMorph
+          ? '+15% Tốc Độ Bắn & Giảm 35% Độ Giật!'
+          : '+12% Sát Thương Xuyên Giáp!',
+        color: this.phantomMorph ? '#38bdf8' : '#f97316'
+      });
+    }
+  }
+
+  useAwakeningElixir() {
+    if (!this.localPlayer || !this.localPlayer.alive) return;
+    if (!progression.hasGear('awakening_elixir')) return;
+    if (this.elixirCooldown > 0) return;
+
+    this.elixirCooldown = 20;
+    this.localPlayer.hp = Math.min(this.localPlayer.maxHp, this.localPlayer.hp + 55);
+    this.localPlayer.armor = Math.min(this.localPlayer.maxArmor, this.localPlayer.armor + 35);
+    sound.playGachaWin();
+    if (this.cb.onBanner) {
+      this.cb.onBanner({
+        title: '🧪 NƯỚC THỨC TỈNH KÍCH HOẠT!',
+        sub: 'Hồi ngay +55 HP & +35 AC Giáp Chiến Đấu!',
+        color: '#4ade80'
+      });
+    }
+  }
+
+  _spawnSupplyCrate() {
+    if (!this.mapData || this.supplyCrates.length >= 2) return;
+    const wps = this.mapData.waypoints;
+    const wp = wps[Math.floor(Math.random() * wps.length)];
+    const grp = new THREE.Group();
+    const box = new THREE.Mesh(
+      new THREE.BoxGeometry(0.95, 0.72, 0.95),
+      new THREE.MeshStandardMaterial({ color: 0x0ea5e9, emissive: 0x0284c7, emissiveIntensity: 0.75, metalness: 0.5 })
+    );
+    box.position.y = 0.4;
+    const beam = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.18, 0.35, 11, 8, 1, true),
+      new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.25, side: THREE.DoubleSide })
+    );
+    beam.position.y = 5.5;
+    grp.add(box, beam);
+    grp.position.set(wp.x, 0, wp.z);
+    this.scene.add(grp);
+    this.supplyCrates.push({ grp, box, pos: new THREE.Vector3(wp.x, 0, wp.z) });
+    if (this.cb.onBanner) {
+      this.cb.onBanner({
+        title: '📦 HÒM TIẾP TẾ ZOMBIE ĐÃ RƠI!',
+        sub: 'Nhặt cột sáng xanh để nạp đầy đạn + Cường hóa +30% Sát Thương!',
+        color: '#38bdf8'
+      });
+    }
+  }
+
+  _clearSupplyCrates() {
+    for (const c of this.supplyCrates) this.scene.remove(c.grp);
+    this.supplyCrates = [];
   }
 
   _backfillBots() {
@@ -505,20 +595,20 @@ export class GameEngine {
     if (!this.heroSpawned && survivors.length <= 2) {
       this.heroSpawned = true;
       survivors.forEach((s) => {
-        s.setTeam('HERO', 800);
+        s.setTeam('HERO', 950);
         if (s.isLocal) {
-          this._initLocalLoadout('hero_railgun', false);
+          this._initLocalLoadout('hero_railgun', false, true);
         } else {
           s.weaponId = 'hero_railgun';
           s.updateNameplate(this.localPlayer.team);
         }
       });
       sound.playGachaWin();
-      sound.announce('Hero has arrived!');
+      sound.announce('Supreme Hero has arrived!');
       if (this.cb.onBanner) {
         this.cb.onBanner({
-          title: 'CHIẾN BINH THÉP (HERO) THỨC TỈNH!',
-          sub: 'Kích hoạt HERO HYPER-RAILGUN & 800 HP — Quét sạch Huyết Ma!',
+          title: 'CHIẾN BINH TỐI THƯỢNG (HERO) THỨC TỈNH!',
+          sub: 'Kích hoạt SONG KIẾM QUANG NĂNG [3] & HYPER-RAILGUN [1] — 950 HP!',
           color: '#facc15'
         });
       }
@@ -707,13 +797,16 @@ export class GameEngine {
       slot.ammo--;
     }
 
-    this.fireTimer = 60 / w.fireRate;
+    const isMorphPhantom = Boolean(this.phantomMorph && w.morphable);
+    const isMorphFire = Boolean(!this.phantomMorph && w.morphable);
+    const rpmBoost = isMorphPhantom ? 1.15 : 1.0;
+    this.fireTimer = 60 / (w.fireRate * rpmBoost);
     this.viewModel.triggerFire(w);
     sound.playGunshot(w.id, 0);
 
-    // Apply recoil kick
+    // Apply recoil kick (Phantom Hologram morph reduces recoil 35%!)
     if (w.recoilPitch) {
-      const adsFactor = this.input.ads ? 0.62 : 1.0;
+      const adsFactor = (this.input.ads ? 0.62 : 1.0) * (isMorphPhantom ? 0.65 : 1.0);
       const pitchKick = w.recoilPitch * adsFactor;
       const yawKick = (Math.random() - 0.5) * w.recoilYaw * 2 * adsFactor;
       this.localPlayer.pitch = Math.min(Math.PI / 2 - 0.08, this.localPlayer.pitch + pitchKick);
@@ -761,12 +854,21 @@ export class GameEngine {
       const victim = this.entities.get(hit.object.userData.entityId);
       if (victim && victim.alive) {
         const isHead = hit.object.userData.hitbox === 'head';
-        const dmg = Math.round(w.damage * (isHead ? w.headMult : 1));
+        let dmgMult = isHead ? w.headMult : 1;
+        if (isMorphFire) dmgMult *= 1.12;
+        if (this.supplyBoostTimer > 0) dmgMult *= 1.3;
+        if (victim.team === 'MUTANT' && progression.hasGear('red_dragon_doll')) dmgMult *= 1.2;
+        const dmg = Math.round(w.damage * dmgMult);
         this.matchStats.shotsHit++;
         this.hitMarkerTimer = 0.16;
         this.hitMarkerHead = isHead;
         sound.playHitmarker(isHead);
         this.vfx.spawnImpact(hit.point, true, isHead);
+
+        // Comic Hit Effect ("BAM!" / "CRIT!" / "WOAH!") when equipped!
+        if (progression.hasGear('hit_effect_bam') && this.cb.onHitEffect) {
+          this.cb.onHitEffect({ isHead, damage: dmg });
+        }
 
         // Knockback mutants in Zombie mode!
         if (victim.team === 'MUTANT') {
@@ -915,12 +1017,15 @@ export class GameEngine {
       return;
     }
 
-    // CrossFire Kevlar Armor (AC) absorbs 35% of body damage!
+    // CrossFire Kevlar Armor (AC) absorbs 35% of body damage (+30% HS reduction with VVIP Armor!)
     let effDmg = damage;
+    if (isHeadshot && victim.isLocal && progression.hasGear('vvip_armor')) {
+      effDmg = Math.round(effDmg * 0.7);
+    }
     if (!isHeadshot && victim.armor > 0) {
-      const absorbed = Math.min(victim.armor, Math.round(damage * 0.35));
+      const absorbed = Math.min(victim.armor, Math.round(effDmg * 0.35));
       victim.armor -= absorbed;
-      effDmg = Math.max(1, damage - Math.round(absorbed * 0.7));
+      effDmg = Math.max(1, effDmg - Math.round(absorbed * 0.7));
     }
     victim.hp -= effDmg;
     victim.flashHit();
@@ -1218,8 +1323,46 @@ export class GameEngine {
       }
     }
 
+    // Zombie Supreme Supply Crates & Cooldowns
+    this.elixirCooldown = Math.max(0, this.elixirCooldown - dt);
+    this.supplyBoostTimer = Math.max(0, this.supplyBoostTimer - dt);
+    if (this.mode === 'zombie' && this.infectionStarted) {
+      this.supplySpawnTimer -= dt;
+      if (this.supplySpawnTimer <= 0) {
+        this.supplySpawnTimer = 22;
+        this._spawnSupplyCrate();
+      }
+      for (let i = this.supplyCrates.length - 1; i >= 0; i--) {
+        const sc = this.supplyCrates[i];
+        sc.box.rotation.y += dt * 1.8;
+        if (p.alive && p.team !== 'MUTANT' && p.pos.distanceTo(sc.pos) < 2.2) {
+          this.scene.remove(sc.grp);
+          this.supplyCrates.splice(i, 1);
+          this.supplyBoostTimer = 20;
+          // Refill full ammo + bonus armor!
+          Object.values(this.slots).forEach((s) => {
+            const sw = WEAPONS[s.id];
+            if (sw && sw.type !== 'melee') {
+              s.ammo = sw.magSize;
+              s.reserve = sw.reserve;
+            }
+          });
+          p.armor = Math.min(p.maxArmor, p.armor + 50);
+          sound.playGachaWin();
+          if (this.cb.onBanner) {
+            this.cb.onBanner({
+              title: '⚡ ĐÃ NHẶT HÒM TIẾP TẾ!',
+              sub: 'Đầy 100% Đạn +50 Giáp & +30% Sát Thương (20s)!',
+              color: '#38bdf8'
+            });
+          }
+        }
+      }
+    }
+
     // Update Local Player
     if (p.alive) {
+      const ch = progression.getCharacter();
       // Look rotation
       const adsSens = this.input.ads && w && w.scopeOverlay ? 0.35 : this.input.ads ? 0.72 : 1.0;
       p.yaw -= inp.lookX * adsSens;
@@ -1239,7 +1382,7 @@ export class GameEngine {
       const isMoving = moveDir.lengthSq() > 0.01;
       if (isMoving) moveDir.normalize();
 
-      const baseSpeed = p.team === 'MUTANT' ? 9.4 : p.team === 'HERO' ? 8.2 : 7.3;
+      const baseSpeed = (p.team === 'MUTANT' ? 9.4 : p.team === 'HERO' ? 8.4 : 7.3) * (ch.speedBonus || 1.0);
       const wMult = w?.speedMult || 1.0;
       const speed = baseSpeed * wMult * (inp.crouching ? 0.56 : inp.walking ? 0.62 : this.input.ads ? 0.72 : 1.0);
 
@@ -1247,7 +1390,8 @@ export class GameEngine {
       p.vel.z = moveDir.z * speed;
 
       if (inp.jump && p.onGround) {
-        p.vel.y = p.team === 'MUTANT' ? JUMP_SPEED * 1.18 : JUMP_SPEED;
+        const jBonus = ch.jumpBonus || 1.0;
+        p.vel.y = (p.team === 'MUTANT' ? JUMP_SPEED * 1.18 : JUMP_SPEED) * jBonus;
         p.onGround = false;
       }
 
@@ -1411,6 +1555,11 @@ export class GameEngine {
           actionType: this.c4State.actionType
         },
         infectionTimer: !this.infectionStarted && this.mode === 'zombie' ? Math.ceil(this.infectionTimer) : 0,
+        morphable: Boolean(w?.morphable),
+        phantomMorph: this.phantomMorph,
+        hasElixir: progression.hasGear('awakening_elixir'),
+        elixirCooldown: Math.ceil(this.elixirCooldown),
+        supplyBoostTimer: Math.ceil(this.supplyBoostTimer),
         radar: this._getRadarData()
       });
     }

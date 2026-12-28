@@ -1,6 +1,7 @@
 // ============================================================
-// SHADOW STRIKE: PHANTOM PROTOCOL (ĐỘT KÍCH ONLINE)
-// Core Game Constants, Weapons, VIP Skins, Maps, Ranks & Modes
+// SHADOW STRIKE: PHANTOM PROTOCOL (ĐỘT KÍCH ONLINE V3.0)
+// Weapons (incl. VVIP Select Box + Morphing), VVIP Characters,
+// Tactical Gear, Maps, Ranks & Supreme Zombie Mode
 // ============================================================
 
 export const GAME_MODES = {
@@ -30,13 +31,13 @@ export const GAME_MODES = {
   },
   zombie: {
     id: 'zombie',
-    name: 'BÓNG MA ĐỘT BIẾN',
-    enName: 'BIO-GHOST MUTATION',
-    desc: 'Sống sót trước Đột Biến Huyết Ma! Chiến binh cuối cùng hóa HERO siêu cấp!',
+    name: 'ZOMBIE TỐI THƯỢNG',
+    enName: 'SUPREME MUTATION',
+    desc: 'Hòm Tiếp Tế + Chúa Quỷ Huyết Ma! Chiến binh cuối hóa HERO cầm Song Kiếm Quang Năng & Railgun!',
     targetRounds: 3,
     roundDurationSec: 120,
     infectionDelaySec: 7,
-    badge: 'VIRAL HOT',
+    badge: 'TỐI THƯỢNG',
     color: '#a855f7'
   }
 };
@@ -61,7 +62,7 @@ export const MAPS = {
     id: 'depot',
     name: 'KHO HÀNG 09',
     enName: 'CARGO DEPOT 09',
-    desc: 'Container xếp chồng, cầu thang tầng 2 bắn tỉa và góc hẹp CQB kịch tính.',
+    desc: 'Boong tàu container GLOBAL RISK xếp chồng, cầu thang bắn tỉa & CQB kịch tính.',
     theme: 'industrial-depot',
     size: { w: 72, d: 56 },
     skyTop: 0x101c2e,
@@ -110,8 +111,8 @@ export const FACTIONS = {
   },
   MUTANT: {
     id: 'MUTANT',
-    name: 'HUYẾT MA',
-    short: 'BIO',
+    name: 'HUYẾT MA TỐI THƯỢNG',
+    short: 'BOSS',
     color: '#e879f9',
     hex: 0xa21caf,
     visorHex: 0xf43f5e,
@@ -119,12 +120,130 @@ export const FACTIONS = {
   },
   HERO: {
     id: 'HERO',
-    name: 'CHIẾN BINH THÉP',
+    name: 'CHIẾN BINH TỐI THƯỢNG',
     short: 'HERO',
     color: '#facc15',
     hex: 0xeab308,
     visorHex: 0x22d3ee,
     armorHex: 0x1e293b
+  }
+};
+
+// === VVIP CHARACTERS (Inspired by CrossFire VVIP Character Select Box) ===
+export const CHARACTERS = {
+  swat: {
+    id: 'swat',
+    name: 'SWAT Vanguard',
+    title: 'Đặc Nhiệm Mặc Định',
+    rarity: 'common',
+    priceGP: 0,
+    speedBonus: 1.0,
+    jumpBonus: 1.0,
+    reloadBonus: 1.0,
+    armorBonus: 0,
+    gpBonus: 1.0,
+    gloveStyle: 'tactical',
+    accent: '#38bdf8',
+    perk: 'Cân bằng toàn diện cho mọi chiến trường.'
+  },
+  hera: {
+    id: 'hera',
+    name: 'Hera VVIP',
+    title: 'Nữ Đặc Nhiệm Hoàng Gia',
+    rarity: 'vvip',
+    priceGP: 2200,
+    speedBonus: 1.1,
+    jumpBonus: 1.05,
+    reloadBonus: 1.08,
+    armorBonus: 10,
+    gpBonus: 1.2,
+    gloveStyle: 'hera',
+    accent: '#f43f5e',
+    perk: '+10% tốc chạy, +8% nạp đạn, +10 AC & +20% GP mỗi trận!'
+  },
+  wildwest: {
+    id: 'wildwest',
+    name: 'Wild West VVIP',
+    title: 'Xạ Thủ Viễn Tây',
+    rarity: 'vvip',
+    priceGP: 2200,
+    speedBonus: 1.05,
+    jumpBonus: 1.0,
+    reloadBonus: 1.18,
+    armorBonus: 15,
+    gpBonus: 1.25,
+    gloveStyle: 'leather',
+    accent: '#f59e0b',
+    perk: '+18% tốc độ nạp đạn siêu tốc, +15 AC & +25% GP!'
+  },
+  ciripunk: {
+    id: 'ciripunk',
+    name: 'Ciripunk VVIP',
+    title: 'Sát Thủ Cyberpunk',
+    rarity: 'vvip',
+    priceGP: 2600,
+    speedBonus: 1.08,
+    jumpBonus: 1.08,
+    reloadBonus: 1.1,
+    armorBonus: 30,
+    gpBonus: 1.25,
+    gloveStyle: 'cyber',
+    accent: '#c084fc',
+    perk: '+30 Giáp tối đa (130 AC), tay găng công nghệ neon & +8% tốc chạy!'
+  },
+  aeromancer: {
+    id: 'aeromancer',
+    name: 'Aeromancer VVIP',
+    title: 'Chiến Binh Phong Linh',
+    rarity: 'vvip',
+    priceGP: 2600,
+    speedBonus: 1.12,
+    jumpBonus: 1.18,
+    reloadBonus: 1.12,
+    armorBonus: 15,
+    gpBonus: 1.2,
+    gloveStyle: 'aero',
+    accent: '#22d3ee',
+    perk: 'Nhảy cao +18% (trùm leo thùng Zombie!), +12% tốc chạy & nạp đạn!'
+  }
+};
+
+// === TACTICAL GEAR / TRANG BỊ CHIẾN THUẬT ===
+export const TACTICAL_GEAR = {
+  vvip_armor: {
+    id: 'vvip_armor',
+    name: 'Giáp & Mũ Chống Đạn VVIP',
+    icon: '🛡',
+    priceGP: 900,
+    desc: '+25 Giáp tối đa (AC) và giảm 30% sát thương Headshot địch bắn vào.'
+  },
+  awakening_elixir: {
+    id: 'awakening_elixir',
+    name: 'Nước Thức Tỉnh (Hồi Máu [H])',
+    icon: '🧪',
+    priceGP: 1100,
+    desc: 'Bấm phím [H] hoặc nút 🧪 để hồi ngay +55 HP & +35 AC giữa giao tranh (hồi chiêu 20s)!'
+  },
+  red_dragon_doll: {
+    id: 'red_dragon_doll',
+    name: 'Búp Bê Red Dragon Doll',
+    icon: '🐉',
+    priceGP: 1000,
+    desc: '+20% sát thương lên Huyết Ma Zombie & +25% GP thưởng sau trận!'
+  },
+  hit_effect_bam: {
+    id: 'hit_effect_bam',
+    name: 'Hit Effect "BAM! WOAH!"',
+    icon: '💥',
+    priceGP: 800,
+    desc: 'Bật hiệu ứng nổ chữ comic BAM! / CRIT! / HEADSHOT! cực cháy khi bắn trúng địch!'
+  },
+  anti_flash_goggles: {
+    id: 'anti_flash_goggles',
+    name: 'Kính Tàng Hình & Radar Mở Rộng',
+    icon: '🕶',
+    priceGP: 850,
+    desc: 'Tăng 40% tầm quét kẻ địch trên Radar chiến thuật và giảm rung màn hình khi trúng đạn.'
   }
 };
 
@@ -137,7 +256,7 @@ export const WEAPONS = {
     name: 'M4A1-S Tactical',
     damage: 31,
     headMult: 3.1,
-    fireRate: 640, // RPM
+    fireRate: 640,
     magSize: 35,
     reserve: 140,
     reloadTime: 1.9,
@@ -150,10 +269,138 @@ export const WEAPONS = {
     auto: true,
     adsFov: 52,
     silenced: true,
-    priceGP: 0,
     rarity: 'common',
     skinStyle: 'tactical',
     desc: 'Giảm thanh siêu ổn định, giật nhẹ, chuẩn xác tầm trung.'
+  },
+  m4a1_transformer: {
+    id: 'm4a1_transformer',
+    slot: 1,
+    type: 'rifle',
+    name: 'M4A1-S Transformer VVIP',
+    damage: 38,
+    headMult: 3.4,
+    fireRate: 700,
+    magSize: 42,
+    reserve: 168,
+    reloadTime: 1.45,
+    spreadBase: 0.0055,
+    spreadMove: 0.017,
+    spreadAds: 0.0015,
+    recoilPitch: 0.011,
+    recoilYaw: 0.0045,
+    range: 160,
+    auto: true,
+    adsFov: 50,
+    silenced: true,
+    vip: true,
+    morphable: true, // Press F to morph Crimson Lava <-> Cyan Hologram!
+    rarity: 'vvip',
+    skinStyle: 'transformer_fire',
+    desc: 'Bấm [F] BIẾN HÌNH trực tiếp: Hỏa Ngục Đỏ (+12% DMG) ↔ Hologram Băng Xanh (+15% tốc bắn)!'
+  },
+  qbz03_demonic: {
+    id: 'qbz03_demonic',
+    slot: 1,
+    type: 'rifle',
+    name: 'QBZ-03 Demonic Beast VVIP',
+    damage: 41,
+    headMult: 3.5,
+    fireRate: 670,
+    magSize: 40,
+    reserve: 160,
+    reloadTime: 1.5,
+    spreadBase: 0.006,
+    spreadMove: 0.018,
+    spreadAds: 0.0016,
+    recoilPitch: 0.012,
+    recoilYaw: 0.005,
+    range: 160,
+    auto: true,
+    adsFov: 50,
+    silenced: false,
+    vip: true,
+    morphable: true,
+    rarity: 'vvip',
+    skinStyle: 'demonic',
+    desc: 'Siêu phẩm quốc dân Đột Kích VN — sấy như laser, sát thương cực gắt!'
+  },
+  scar_white_tiger: {
+    id: 'scar_white_tiger',
+    slot: 1,
+    type: 'rifle',
+    name: 'Scar Light-S Bạch Hổ VVIP',
+    damage: 39,
+    headMult: 3.45,
+    fireRate: 660,
+    magSize: 38,
+    reserve: 152,
+    reloadTime: 1.48,
+    spreadBase: 0.005,
+    spreadMove: 0.016,
+    spreadAds: 0.0014,
+    recoilPitch: 0.010,
+    recoilYaw: 0.004,
+    range: 165,
+    auto: true,
+    adsFov: 48,
+    silenced: true,
+    vip: true,
+    morphable: true,
+    rarity: 'vvip',
+    skinStyle: 'white_tiger',
+    desc: 'Bạch Hổ Trắng-Vàng cực đầm, giật gần như bằng 0 khi ngắm!'
+  },
+  g36c_cyber: {
+    id: 'g36c_cyber',
+    slot: 1,
+    type: 'rifle',
+    name: 'G36C Cyber Mirage VVIP',
+    damage: 36,
+    headMult: 3.3,
+    fireRate: 730,
+    magSize: 40,
+    reserve: 160,
+    reloadTime: 1.42,
+    spreadBase: 0.0065,
+    spreadMove: 0.018,
+    spreadAds: 0.0018,
+    recoilPitch: 0.011,
+    recoilYaw: 0.005,
+    range: 150,
+    auto: true,
+    adsFov: 46,
+    silenced: true,
+    vip: true,
+    morphable: true,
+    rarity: 'vvip',
+    skinStyle: 'cyber_mirage',
+    desc: 'Súng công nghệ Cyber Mirage sắc màu neon — tốc độ xả đạn 730 RPM!'
+  },
+  hk417_phoenix: {
+    id: 'hk417_phoenix',
+    slot: 1,
+    type: 'rifle',
+    name: 'HK417 Phoenix Dragon VVIP',
+    damage: 46,
+    headMult: 3.8,
+    fireRate: 540,
+    magSize: 34,
+    reserve: 136,
+    reloadTime: 1.6,
+    spreadBase: 0.005,
+    spreadMove: 0.02,
+    spreadAds: 0.0012,
+    recoilPitch: 0.018,
+    recoilYaw: 0.006,
+    range: 175,
+    auto: true,
+    adsFov: 48,
+    silenced: false,
+    vip: true,
+    rarity: 'vvip',
+    skinStyle: 'phoenix',
+    desc: 'Vua Tap 1 viên vỡ mũ — sát thương cơ bản cao nhất dòng Rifle!'
   },
   ak47: {
     id: 'ak47',
@@ -175,7 +422,6 @@ export const WEAPONS = {
     auto: true,
     adsFov: 54,
     silenced: false,
-    priceGP: 0,
     rarity: 'common',
     skinStyle: 'wood',
     desc: 'Huyền thoại 1 viên vỡ mũ — sát thương cực cao!'
@@ -184,39 +430,39 @@ export const WEAPONS = {
     id: 'ak47_inferno',
     slot: 1,
     type: 'rifle',
-    name: 'AK-47 VIP Inferno',
-    damage: 43,
-    headMult: 3.6,
-    fireRate: 590,
+    name: 'AK-47-K Fury Beast VVIP',
+    damage: 44,
+    headMult: 3.65,
+    fireRate: 600,
     magSize: 38,
     reserve: 152,
-    reloadTime: 1.65,
-    spreadBase: 0.009,
-    spreadMove: 0.024,
-    spreadAds: 0.0022,
-    recoilPitch: 0.019,
-    recoilYaw: 0.008,
-    range: 155,
+    reloadTime: 1.55,
+    spreadBase: 0.0085,
+    spreadMove: 0.022,
+    spreadAds: 0.002,
+    recoilPitch: 0.018,
+    recoilYaw: 0.007,
+    range: 160,
     auto: true,
     adsFov: 52,
     silenced: false,
-    priceGP: 0,
     vip: true,
-    rarity: 'legendary',
+    morphable: true,
+    rarity: 'vvip',
     skinStyle: 'inferno',
-    desc: 'Vũ khí VIP rực lửa dung nham, thay đạn siêu tốc & băng đạn 38 viên!'
+    desc: 'AK-47 Fury Beast kèm lưỡi lê VVIP, thay đạn siêu tốc & biến hình [F]!'
   },
   m4a1_beast: {
     id: 'm4a1_beast',
     slot: 1,
     type: 'rifle',
-    name: 'M4A1-S Born Beast VIP',
-    damage: 35,
+    name: 'M4A1-S Born Beast Crystal',
+    damage: 36,
     headMult: 3.3,
-    fireRate: 685,
+    fireRate: 690,
     magSize: 40,
     reserve: 160,
-    reloadTime: 1.55,
+    reloadTime: 1.5,
     spreadBase: 0.006,
     spreadMove: 0.019,
     spreadAds: 0.0018,
@@ -226,11 +472,11 @@ export const WEAPONS = {
     auto: true,
     adsFov: 50,
     silenced: true,
-    priceGP: 0,
     vip: true,
+    morphable: true,
     rarity: 'legendary',
     skinStyle: 'beast',
-    desc: 'Quái thú công nghệ phát sáng cyan — sấy cực đầm, liên thanh siêu nhanh!'
+    desc: 'Pha lê xanh lam xuyên thấu — sấy cực đầm, liên thanh siêu nhanh!'
   },
   awm: {
     id: 'awm',
@@ -253,7 +499,6 @@ export const WEAPONS = {
     adsFov: 22,
     scopeOverlay: true,
     silenced: false,
-    priceGP: 0,
     rarity: 'rare',
     skinStyle: 'olive',
     desc: 'Súng bắn tỉa 1 phát đo ván — mở tâm ngắm chuột phải / nút Scope!'
@@ -262,40 +507,39 @@ export const WEAPONS = {
     id: 'awm_dragon',
     slot: 1,
     type: 'sniper',
-    name: 'AWM Gold Dragon VIP',
-    damage: 128,
+    name: 'AWM Gold Dragon VVIP',
+    damage: 132,
     headMult: 3.5,
-    fireRate: 62,
+    fireRate: 64,
     magSize: 15,
     reserve: 60,
-    reloadTime: 2.0,
-    spreadBase: 0.045,
-    spreadMove: 0.075,
+    reloadTime: 1.9,
+    spreadBase: 0.04,
+    spreadMove: 0.07,
     spreadAds: 0.0002,
-    recoilPitch: 0.05,
+    recoilPitch: 0.048,
     recoilYaw: 0.01,
     range: 260,
     auto: false,
     adsFov: 20,
     scopeOverlay: true,
     silenced: false,
-    priceGP: 0,
     vip: true,
-    rarity: 'legendary',
+    rarity: 'vvip',
     skinStyle: 'gold',
-    desc: 'Rồng Vàng Hoàng Kim — lên đạn nhanh hơn 20%, băng đạn 15 viên!'
+    desc: 'Rồng Vàng Hoàng Kim — lên đạn siêu nhanh, băng đạn 15 viên!'
   },
   thompson: {
     id: 'thompson',
     slot: 1,
     type: 'smg',
     name: 'Thompson Infernal VIP',
-    damage: 26,
+    damage: 27,
     headMult: 2.6,
-    fireRate: 820,
+    fireRate: 830,
     magSize: 60,
     reserve: 240,
-    reloadTime: 1.85,
+    reloadTime: 1.8,
     spreadBase: 0.014,
     spreadMove: 0.022,
     spreadAds: 0.006,
@@ -305,11 +549,10 @@ export const WEAPONS = {
     auto: true,
     adsFov: 58,
     silenced: false,
-    priceGP: 0,
     vip: true,
     rarity: 'epic',
     skinStyle: 'inferno',
-    desc: 'Khắc tinh chế độ Zombie Bóng Ma! Băng đạn tròn 60 viên đẩy lùi cực mạnh.'
+    desc: 'Khắc tinh Zombie Tối Thượng! Băng đạn tròn 60 viên đẩy lùi cực mạnh.'
   },
   // === SECONDARY PISTOLS ===
   deagle: {
@@ -332,7 +575,6 @@ export const WEAPONS = {
     auto: false,
     adsFov: 60,
     silenced: false,
-    priceGP: 0,
     rarity: 'common',
     skinStyle: 'chrome',
     desc: 'Lục bạc sát thương khủng — combo tuyệt hảo cùng AWM!'
@@ -357,11 +599,35 @@ export const WEAPONS = {
     auto: false,
     adsFov: 58,
     silenced: false,
-    priceGP: 0,
     vip: true,
     rarity: 'legendary',
     skinStyle: 'gold',
     desc: 'Lục vàng VIP băng đạn 10 viên, rút súng tức thì!'
+  },
+  cop357_dragon: {
+    id: 'cop357_dragon',
+    slot: 2,
+    type: 'pistol',
+    name: 'COP .357 Huyền Long VVIP',
+    damage: 74,
+    headMult: 3.2,
+    fireRate: 360,
+    magSize: 6,
+    reserve: 42,
+    reloadTime: 1.1,
+    spreadBase: 0.009,
+    spreadMove: 0.018,
+    spreadAds: 0.0025,
+    recoilPitch: 0.028,
+    recoilYaw: 0.008,
+    range: 115,
+    auto: false,
+    adsFov: 58,
+    silenced: false,
+    vip: true,
+    rarity: 'vvip',
+    skinStyle: 'beast',
+    desc: 'Lục 4 nòng huyền thoại Đột Kích — xả đạn siêu nhanh, kết liễu tức thì!'
   },
   // === MELEE ===
   kukri: {
@@ -403,7 +669,27 @@ export const WEAPONS = {
     skinStyle: 'beast',
     desc: 'Quắm VIP phát sáng năng lượng — chém 1 nhát hạ gục, chạy siêu nhanh!'
   },
-  // === SPECIAL / GRENADE ===
+  bc_axe_beast: {
+    id: 'bc_axe_beast',
+    slot: 3,
+    type: 'melee',
+    name: 'B.C Axe Born Beast2 VVIP',
+    damage: 135,
+    headMult: 2.4,
+    fireRate: 110,
+    magSize: 1,
+    reserve: 0,
+    reloadTime: 0,
+    range: 4.2,
+    auto: false,
+    adsFov: 74,
+    speedMult: 1.24,
+    vip: true,
+    rarity: 'vvip',
+    skinStyle: 'gold',
+    desc: 'Rìu chiến Hoàng Kim VVIP — tầm chém xa, bổ 1 nhát vỡ giáp!'
+  },
+  // === GRENADE ===
   grenade: {
     id: 'grenade',
     slot: 4,
@@ -419,21 +705,21 @@ export const WEAPONS = {
     skinStyle: 'olive',
     desc: 'Lựu đạn nổ mảnh phá vỡ phòng tuyến địch!'
   },
-  // === ZOMBIE CLAWS & HERO WEAPON ===
+  // === SUPREME ZOMBIE & HERO WEAPONS ===
   mutant_claws: {
     id: 'mutant_claws',
     slot: 3,
     type: 'melee',
-    name: 'Vuốt Huyết Ma',
-    damage: 120,
+    name: 'Vuốt Chúa Quỷ Huyết Ma',
+    damage: 135,
     headMult: 1.5,
-    fireRate: 135,
+    fireRate: 140,
     magSize: 1,
     reserve: 0,
-    range: 4.3,
+    range: 4.4,
     auto: true,
     adsFov: 78,
-    speedMult: 1.32,
+    speedMult: 1.34,
     skinStyle: 'mutant',
     desc: 'Cào lây nhiễm Chiến Binh thành Huyết Ma!'
   },
@@ -442,33 +728,70 @@ export const WEAPONS = {
     slot: 1,
     type: 'rifle',
     name: 'HERO HYPER-RAILGUN',
-    damage: 145,
+    damage: 155,
     headMult: 2.5,
-    fireRate: 420,
-    magSize: 50,
-    reserve: 250,
-    reloadTime: 1.3,
+    fireRate: 440,
+    magSize: 55,
+    reserve: 275,
+    reloadTime: 1.2,
     spreadBase: 0.004,
     spreadMove: 0.01,
     spreadAds: 0.001,
     recoilPitch: 0.01,
     recoilYaw: 0.004,
-    range: 180,
+    range: 185,
     auto: true,
     adsFov: 50,
     vip: true,
     skinStyle: 'gold',
-    desc: 'Siêu vũ khí Chiến Binh Thép — xuyên phá Huyết Ma!'
+    desc: 'Siêu vũ khí Chiến Binh Tối Thượng — xuyên phá Huyết Ma!'
+  },
+  hero_dual_blades: {
+    id: 'hero_dual_blades',
+    slot: 3,
+    type: 'melee',
+    name: 'SONG KIẾM QUANG NĂNG HERO',
+    damage: 460,
+    headMult: 2.0,
+    fireRate: 135,
+    magSize: 1,
+    reserve: 0,
+    reloadTime: 0,
+    range: 5.0,
+    auto: true,
+    adsFov: 78,
+    speedMult: 1.32,
+    vip: true,
+    skinStyle: 'hero_blades',
+    desc: 'Song Kiếm Tối Thượng chém 460 sát thương — kết liễu Huyết Ma cực mãn nhãn!'
   }
 };
 
+export const VVIP_SELECT_WEAPONS = [
+  'm4a1_transformer',
+  'qbz03_demonic',
+  'ak47_inferno',
+  'scar_white_tiger',
+  'g36c_cyber',
+  'hk417_phoenix',
+  'cop357_dragon',
+  'bc_axe_beast'
+];
+
 export const GACHA_POOL = [
-  { weaponId: 'ak47_inferno', weight: 14, label: 'AK-47 VIP Inferno', rarity: 'legendary' },
-  { weaponId: 'm4a1_beast', weight: 14, label: 'M4A1-S Born Beast VIP', rarity: 'legendary' },
-  { weaponId: 'awm_dragon', weight: 12, label: 'AWM Gold Dragon VIP', rarity: 'legendary' },
-  { weaponId: 'deagle_gold', weight: 18, label: 'D.E-Born Beast Gold VIP', rarity: 'legendary' },
-  { weaponId: 'kukri_beast', weight: 16, label: 'Kukri Royal Beast VIP', rarity: 'legendary' },
-  { weaponId: 'thompson', weight: 26, label: 'Thompson Infernal VIP', rarity: 'epic' }
+  { weaponId: 'm4a1_transformer', weight: 12, label: 'M4A1-S Transformer VVIP', rarity: 'vvip' },
+  { weaponId: 'qbz03_demonic', weight: 12, label: 'QBZ-03 Demonic Beast VVIP', rarity: 'vvip' },
+  { weaponId: 'scar_white_tiger', weight: 12, label: 'Scar Light-S Bạch Hổ VVIP', rarity: 'vvip' },
+  { weaponId: 'ak47_inferno', weight: 12, label: 'AK-47-K Fury Beast VVIP', rarity: 'vvip' },
+  { weaponId: 'g36c_cyber', weight: 11, label: 'G36C Cyber Mirage VVIP', rarity: 'vvip' },
+  { weaponId: 'hk417_phoenix', weight: 11, label: 'HK417 Phoenix Dragon VVIP', rarity: 'vvip' },
+  { weaponId: 'awm_dragon', weight: 10, label: 'AWM Gold Dragon VVIP', rarity: 'vvip' },
+  { weaponId: 'cop357_dragon', weight: 12, label: 'COP .357 Huyền Long VVIP', rarity: 'vvip' },
+  { weaponId: 'bc_axe_beast', weight: 12, label: 'B.C Axe Born Beast2 VVIP', rarity: 'vvip' },
+  { weaponId: 'm4a1_beast', weight: 12, label: 'M4A1-S Born Beast Crystal', rarity: 'legendary' },
+  { weaponId: 'deagle_gold', weight: 12, label: 'D.E-Born Beast Gold VIP', rarity: 'legendary' },
+  { weaponId: 'kukri_beast', weight: 12, label: 'Kukri Royal Beast VIP', rarity: 'legendary' },
+  { weaponId: 'thompson', weight: 16, label: 'Thompson Infernal VIP', rarity: 'epic' }
 ];
 
 export const RANKS = [
@@ -488,7 +811,7 @@ export const BOT_NAMES = [
   'Ghost_VN99', 'SniperKing_CF', 'RongVang_88', 'HuyetMa_Pro',
   'M4A1_BornBeast', 'Ace_SaiGon', 'Headshot_HN', 'Shadow_X',
   'KukriMaster', 'BinhMinh_99', 'Vanguard_07', 'Phantom_K',
-  'AWM_OneShot', 'Zero_Lag', 'DarkWolf_VN', 'CyberHawk'
+  'AWM_OneShot', 'QuaHayZiny', 'DarkWolf_VN', 'CyberHawk'
 ];
 
 export const KILL_STREAK_LABELS = [

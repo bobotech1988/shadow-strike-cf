@@ -9,13 +9,85 @@ import * as THREE from 'three';
 import { WEAPONS } from './constants.js';
 import { getWeaponSkinTexture } from './textures.js';
 
-function getSkinMaterials(skinStyle) {
+function getSkinMaterials(skinStyle, isPhantomMorph = false) {
   const darkMetal = new THREE.MeshStandardMaterial({
     map: getWeaponSkinTexture('tactical'),
     roughness: 0.32,
     metalness: 0.82
   });
   const gripMat = new THREE.MeshStandardMaterial({ color: 0x151921, roughness: 0.65, metalness: 0.35 });
+
+  // LIVE PHANTOM HOLOGRAM MORPH MODE (Translucent glowing ice-cyan like Image 2 right!)
+  if (isPhantomMorph) {
+    const holoBody = new THREE.MeshStandardMaterial({
+      color: 0x38bdf8,
+      emissive: 0x0ea5e9,
+      emissiveIntensity: 1.4,
+      transparent: true,
+      opacity: 0.68,
+      roughness: 0.1,
+      metalness: 0.3
+    });
+    const holoAccent = new THREE.MeshStandardMaterial({
+      color: 0xe0f2fe,
+      emissive: 0x38bdf8,
+      emissiveIntensity: 2.0,
+      transparent: true,
+      opacity: 0.85
+    });
+    return { body: holoBody, accent: holoAccent, trim: holoBody, grip: holoAccent };
+  }
+
+  if (skinStyle === 'transformer_fire') {
+    // Blazing Crimson Transformer VVIP like Image 2 left!
+    return {
+      body: new THREE.MeshStandardMaterial({ color: 0xb91c1c, emissive: 0x7f1d1d, emissiveIntensity: 0.55, roughness: 0.24, metalness: 0.85 }),
+      accent: new THREE.MeshStandardMaterial({ color: 0xf97316, emissive: 0xf59e0b, emissiveIntensity: 1.75, roughness: 0.2 }),
+      trim: new THREE.MeshStandardMaterial({ color: 0x1e1b1b, roughness: 0.3, metalness: 0.9 }),
+      grip: gripMat
+    };
+  }
+  if (skinStyle === 'demonic') {
+    return {
+      body: new THREE.MeshStandardMaterial({ map: getWeaponSkinTexture('inferno'), color: 0x261717, roughness: 0.28, metalness: 0.86 }),
+      accent: new THREE.MeshStandardMaterial({ color: 0xf59e0b, emissive: 0xea580c, emissiveIntensity: 1.5, roughness: 0.2 }),
+      trim: new THREE.MeshStandardMaterial({ color: 0xdc2626, emissive: 0x991b1b, emissiveIntensity: 0.8 }),
+      grip: gripMat
+    };
+  }
+  if (skinStyle === 'white_tiger') {
+    // Scar Light-S Bạch Hổ (Pearl White + Royal Gold!)
+    return {
+      body: new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.22, metalness: 0.65 }),
+      accent: new THREE.MeshStandardMaterial({ color: 0xfacc15, emissive: 0x854d0e, emissiveIntensity: 0.45, roughness: 0.18, metalness: 0.95 }),
+      trim: new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.35, metalness: 0.85 }),
+      grip: gripMat
+    };
+  }
+  if (skinStyle === 'cyber_mirage') {
+    return {
+      body: new THREE.MeshStandardMaterial({ color: 0x1e1b4b, roughness: 0.25, metalness: 0.85 }),
+      accent: new THREE.MeshStandardMaterial({ color: 0x22d3ee, emissive: 0xa855f7, emissiveIntensity: 1.6, roughness: 0.18 }),
+      trim: new THREE.MeshStandardMaterial({ color: 0x4ade80, emissive: 0x22c55e, emissiveIntensity: 1.2 }),
+      grip: gripMat
+    };
+  }
+  if (skinStyle === 'phoenix') {
+    return {
+      body: new THREE.MeshStandardMaterial({ color: 0x991b1b, roughness: 0.26, metalness: 0.88 }),
+      accent: new THREE.MeshStandardMaterial({ color: 0xfde047, emissive: 0xd97706, emissiveIntensity: 0.85, roughness: 0.2, metalness: 0.92 }),
+      trim: new THREE.MeshStandardMaterial({ color: 0x1f2937, roughness: 0.35, metalness: 0.85 }),
+      grip: gripMat
+    };
+  }
+  if (skinStyle === 'hero_blades') {
+    return {
+      body: new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.25, metalness: 0.92 }),
+      accent: new THREE.MeshStandardMaterial({ color: 0xfde047, emissive: 0xf59e0b, emissiveIntensity: 2.0 }),
+      trim: new THREE.MeshStandardMaterial({ color: 0x38bdf8, emissive: 0x0ea5e9, emissiveIntensity: 1.8 }),
+      grip: gripMat
+    };
+  }
 
   if (skinStyle === 'inferno') {
     return {
@@ -128,6 +200,8 @@ export class ViewModelManager {
     this.muzzleLight = null;
     this.currentWeaponId = null;
     this.currentTeam = 'GR';
+    this.phantomMorph = false;
+    this.morphAnim = 0;
 
     this.recoilZ = 0;
     this.recoilRot = 0;
@@ -197,6 +271,16 @@ export class ViewModelManager {
     }
   }
 
+  setPhantomMorph(active) {
+    this.phantomMorph = active;
+    this.morphAnim = 1.0;
+    if (this.currentWeaponId) {
+      const wid = this.currentWeaponId;
+      this.currentWeaponId = null;
+      this.buildWeapon(wid);
+    }
+  }
+
   buildWeapon(weaponId) {
     if (this.currentWeaponId === weaponId && this.weaponMesh) return;
     this.currentWeaponId = weaponId;
@@ -205,7 +289,8 @@ export class ViewModelManager {
     }
 
     const w = WEAPONS[weaponId] || WEAPONS.m4a1;
-    const mats = getSkinMaterials(w.skinStyle);
+    const useMorph = Boolean(this.phantomMorph && w.morphable);
+    const mats = getSkinMaterials(w.skinStyle, useMorph);
     const g = new THREE.Group();
 
     const addPart = (geo, mat, x, y, z, rx = 0, ry = 0, rz = 0) => {
@@ -295,6 +380,30 @@ export class ViewModelManager {
           }
           g.add(hand);
         }
+      } else if (weaponId === 'hero_dual_blades') {
+        // SONG KIẾM QUANG NĂNG HERO (Dual Plasma Blades like Image 1!)
+        for (const side of [-1, 1]) {
+          const bladeGrp = new THREE.Group();
+          bladeGrp.position.set(side * 0.24 - 0.2, -0.05, -0.14);
+          bladeGrp.rotation.set(0.22, side * 0.25, side * -0.18);
+          const hilt = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.02, 0.16, 8), mats.body);
+          const guard = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.02, 0.03), mats.accent);
+          guard.position.set(0, 0.08, 0);
+          const edge = new THREE.Mesh(new THREE.BoxGeometry(0.016, 0.42, 0.048), mats.accent);
+          edge.position.set(0, 0.29, -0.04);
+          edge.rotation.x = -0.35;
+          const aura = new THREE.Mesh(new THREE.BoxGeometry(0.024, 0.44, 0.022), mats.trim);
+          aura.position.set(0, 0.29, -0.065);
+          aura.rotation.x = -0.35;
+          bladeGrp.add(hilt, guard, edge, aura);
+          g.add(bladeGrp);
+        }
+      } else if (weaponId === 'bc_axe_beast') {
+        // B.C AXE BORN BEAST2 VVIP (Battle Axe!)
+        addPart(new THREE.CylinderGeometry(0.018, 0.022, 0.38, 8), mats.grip, 0, -0.02, -0.04, -0.25);
+        addPart(new THREE.BoxGeometry(0.022, 0.16, 0.15), mats.body, 0, 0.12, -0.14, -0.1);
+        addPart(new THREE.BoxGeometry(0.014, 0.2, 0.08), mats.accent, 0, 0.12, -0.22, -0.1);
+        addPart(new THREE.ConeGeometry(0.028, 0.11, 4), mats.accent, 0, 0.16, -0.03, Math.PI / 2);
       } else {
         addPart(new THREE.CylinderGeometry(0.018, 0.02, 0.14, 8), mats.grip, 0, -0.08, 0.02, 0.18);
         addPart(new THREE.BoxGeometry(0.018, 0.055, 0.16), mats.body, 0, 0.02, -0.06, -0.35);
@@ -410,6 +519,15 @@ export class ViewModelManager {
       pos.z -= s * 0.22;
       rotY += s * 1.15;
       rotX -= s * 0.55;
+    }
+
+    // Weapon Morph / Inspect flourish spin!
+    if (this.morphAnim > 0) {
+      this.morphAnim = Math.max(0, this.morphAnim - dt * 2.2);
+      const m = Math.sin(this.morphAnim * Math.PI);
+      rotZ += m * 0.72;
+      rotY -= m * 0.45;
+      pos.y += m * 0.05;
     }
 
     this.root.position.copy(pos);

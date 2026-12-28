@@ -100,6 +100,8 @@ export class InputController {
       if (e.code === 'Digit4' && this.cb.onSlot) this.cb.onSlot(4);
       if (e.code === 'KeyQ' && this.cb.onQuickSwitch) this.cb.onQuickSwitch();
       if (e.code === 'KeyG' && this.cb.onQuickGrenade) this.cb.onQuickGrenade();
+      if (e.code === 'KeyF' && this.cb.onMorph) this.cb.onMorph();
+      if (e.code === 'KeyH' && this.cb.onElixir) this.cb.onElixir();
       if (e.code === 'KeyE') this.interacting = true;
       if (e.code === 'KeyC' || e.code === 'ControlLeft') this.crouching = true;
       if (e.code === 'ShiftLeft') this.walking = true;

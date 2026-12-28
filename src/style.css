@@ -1103,6 +1103,122 @@ button, input {
 }
 .toast.show { display: block; }
 
+/* ===== VVIP SELECT BOX, TICKER, COMIC HIT EFFECT & SKILL PILLS ===== */
+.subtab-bar {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 14px;
+  flex-wrap: wrap;
+}
+.subtab-btn {
+  background: rgba(15, 23, 42, 0.85);
+  border: 1.5px solid var(--border);
+  color: var(--text-dim);
+  padding: 8px 16px;
+  border-radius: 7px;
+  font-weight: 800;
+  font-size: 12.5px;
+  cursor: pointer;
+}
+.subtab-btn.active {
+  border-color: var(--accent-gold);
+  color: #fde68a;
+  background: rgba(245, 158, 11, 0.2);
+}
+.vvip-box-frame {
+  background: linear-gradient(180deg, rgba(15, 20, 32, 0.96), rgba(9, 13, 22, 0.98));
+  border: 2px solid #d97706;
+  border-radius: 12px;
+  padding: 16px;
+  margin-top: 16px;
+  box-shadow: 0 0 28px rgba(245, 158, 11, 0.2);
+}
+.vvip-select-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+  gap: 10px;
+  margin-top: 12px;
+}
+.vvip-select-card {
+  background: linear-gradient(155deg, rgba(245, 158, 11, 0.14), rgba(15, 23, 42, 0.95));
+  border: 1.5px solid rgba(250, 204, 21, 0.55);
+  border-radius: 9px;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 8px;
+}
+.cf-ticker {
+  margin-top: 14px;
+  background: rgba(6, 10, 18, 0.88);
+  border: 1px solid rgba(74, 222, 128, 0.35);
+  border-radius: 7px;
+  padding: 7px 14px;
+  text-align: center;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: #4ade80;
+}
+
+.skill-bar {
+  position: fixed;
+  bottom: 118px;
+  right: 16px;
+  display: flex;
+  gap: 8px;
+  pointer-events: auto;
+}
+.skill-pill {
+  background: rgba(8, 13, 24, 0.85);
+  border: 1.5px solid rgba(56, 189, 248, 0.6);
+  color: #e0f2fe;
+  padding: 6px 12px;
+  border-radius: 7px;
+  font-family: var(--font-display);
+  font-size: 11px;
+  font-weight: 800;
+  cursor: pointer;
+  backdrop-filter: blur(6px);
+}
+.skill-pill.fire {
+  border-color: #f97316;
+  color: #fed7aa;
+}
+.skill-pill.heal {
+  border-color: #4ade80;
+  color: #bbf7d0;
+}
+.skill-pill.cd {
+  opacity: 0.5;
+  border-color: #64748b;
+}
+
+.hit-comic {
+  position: fixed;
+  top: 43%;
+  left: 55%;
+  font-family: var(--font-display);
+  font-size: 20px;
+  font-weight: 900;
+  font-style: italic;
+  color: #fde047;
+  text-shadow: 0 0 12px #ef4444, 2px 2px 0 #000;
+  pointer-events: none;
+  opacity: 0;
+  transform: scale(0.5) rotate(-8deg);
+  transition: all 0.14s ease-out;
+}
+.hit-comic.show {
+  opacity: 1;
+  transform: scale(1.15) rotate(-4deg);
+}
+
+.tb-morph { right: 170px; bottom: 162px; width: 50px; height: 50px; border-color: #38bdf8; font-size: 10px; display: none; }
+.tb-morph.show { display: grid; }
+.tb-heal { right: 110px; bottom: 184px; width: 50px; height: 50px; border-color: #4ade80; font-size: 14px; display: none; }
+.tb-heal.show { display: grid; }
+
 /* ===== MOBILE HUD ACTIVE LAYOUT (Zero overlap on phones OR when toggled ON) ===== */
 .hud-layer.mobile-layout .radar-wrap { width: 88px; height: 88px; top: 10px; left: 10px; }
 .hud-layer.mobile-layout .hud-bottom-left {

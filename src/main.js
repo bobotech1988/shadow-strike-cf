@@ -3,7 +3,7 @@
 // Lobby, Online Room Browser, VIP Armory, Gacha, Combat & Mobile HUD
 // ============================================================
 import './style.css';
-import { GAME_MODES, MAPS, WEAPONS, FACTIONS } from './game/constants.js';
+import { GAME_MODES, MAPS, WEAPONS, FACTIONS, CHARACTERS, TACTICAL_GEAR, VVIP_SELECT_WEAPONS } from './game/constants.js';
 import { GameEngine } from './game/engine.js';
 import { NetworkClient } from './game/network.js';
 import { progression } from './game/progression.js';
@@ -14,6 +14,7 @@ const app = document.getElementById('app');
 const state = {
   screen: 'lobby', // 'lobby' | 'game'
   tab: 'play', // 'play' | 'armory' | 'gacha' | 'settings'
+  armorySubTab: 'weapons', // 'weapons' | 'characters' | 'gear'
   selectedMode: 'tdm',
   selectedMap: 'crossroad',
   selectedTeam: 'GR',
@@ -25,6 +26,7 @@ const state = {
   activeRoom: null,
   gachaSpinning: false,
   lastGachaResult: null,
+  tickerMsg: '[QuaHayZîny] vừa mở trúng [QBZ-03 Demonic Beast VVIP] từ Hòm Báu Vật QCMM!',
   chatLog: [],
   killFeed: []
 };
@@ -62,6 +64,12 @@ app.innerHTML = `
       <div class="ch-line ch-dot"></div>
     </div>
     <div id="hitmarker" class="hitmarker"></div>
+    <div id="hit-comic" class="hit-comic">BAM!</div>
+
+    <div id="skill-bar" class="skill-bar">
+      <button id="btn-skill-morph" class="skill-pill fire" style="display:none;">⚡ [F] BIẾN HÌNH</button>
+      <button id="btn-skill-heal" class="skill-pill heal" style="display:none;">🧪 [H] HỒI MÁU</button>
+    </div>
 
     <div class="radar-wrap">
       <canvas id="radar-canvas" width="128" height="128"></canvas>
@@ -144,6 +152,8 @@ app.innerHTML = `
     <button id="tb-reload" class="touch-btn tb-reload">NẠP</button>
     <button id="tb-crouch" class="touch-btn tb-crouch">NGỒI</button>
     <button id="tb-c4" class="touch-btn tb-c4">C4</button>
+    <button id="tb-morph" class="touch-btn tb-morph">⚡F</button>
+    <button id="tb-heal" class="touch-btn tb-heal">🧪</button>
     <button id="tb-menu" class="touch-btn tb-menu">☰</button>
   </div>
 
@@ -155,8 +165,8 @@ app.innerHTML = `
         <span id="pause-room-code" style="color:#38bdf8;"></span>
       </div>
       <p style="font-size:13px;color:#cbd5e1;margin-bottom:14px;">
-        <strong>PC:</strong> WASD di chuyển • Chuột ngắm/bắn • Chuột phải Ngắm/Scope • R nạp đạn • 1-4 đổi súng • Q đổi nhanh • E đặt/gỡ C4 • Tab bảng điểm • T chat.<br/>
-        <strong>Mobile:</strong> Cần trái di chuyển • Vuốt phải xoay góc nhìn • Tự động bắn & hỗ trợ ngắm bật sẵn!
+        <strong>PC:</strong> WASD di chuyển • Chuột ngắm/bắn • Chuột phải Ngắm/Scope • R nạp đạn • 1-4 đổi súng • Q đổi nhanh • <strong>F Biến hình súng VVIP</strong> • <strong>H Uống Nước Thức Tỉnh</strong> • E đặt/gỡ C4 • Tab bảng điểm.<br/>
+        <strong>Mobile:</strong> Cần trái di chuyển • Vuốt phải xoay góc nhìn • Nút ⚡F biến hình súng & 🧪 hồi máu!
       </p>
       <div style="display:flex;flex-direction:column;gap:10px;margin-bottom:16px;">
         <label style="font-size:13px;display:flex;justify-content:space-between;align-items:center;">
@@ -257,7 +267,12 @@ const els = {
   sbModal: document.getElementById('scoreboard-modal'),
   mvpModal: document.getElementById('mvp-modal'),
   toast: document.getElementById('toast'),
-  tbC4: document.getElementById('tb-c4')
+  tbC4: document.getElementById('tb-c4'),
+  tbMorph: document.getElementById('tb-morph'),
+  tbHeal: document.getElementById('tb-heal'),
+  skillMorph: document.getElementById('btn-skill-morph'),
+  skillHeal: document.getElementById('btn-skill-heal'),
+  hitComic: document.getElementById('hit-comic')
 };
 
 function showToast(msg) {
@@ -276,12 +291,24 @@ function fmtTime(sec) {
 // ============================================================
 // Initialize 3D Engine & Online Network Client
 // ============================================================
+let hitComicTimer = null;
+
 function initCore() {
   engine = new GameEngine(document.getElementById('game-viewport'), {
     onHudUpdate: updateHud,
     onBanner: showBanner,
     onKillBadge: showKillMedal,
     onKillFeed: pushKillFeed,
+    onHitEffect: ({ isHead, damage }) => {
+      const words = isHead ? ['HEADSHOT!', 'WOAH!', 'CRIT!'] : ['BAM!', 'POW!', `-${damage}`];
+      els.hitComic.textContent = words[Math.floor(Math.random() * words.length)];
+      els.hitComic.style.color = isHead ? '#fde047' : '#38bdf8';
+      els.hitComic.style.left = `${52 + Math.random() * 8}%`;
+      els.hitComic.style.top = `${38 + Math.random() * 9}%`;
+      els.hitComic.classList.add('show');
+      clearTimeout(hitComicTimer);
+      hitComicTimer = setTimeout(() => els.hitComic.classList.remove('show'), 260);
+    },
     onPointerLockChange: (locked) => {
       if (state.screen !== 'game' || engine.matchEnded) return;
       if (!locked && !engine.input.mobileMode && !els.chatWrap.classList.contains('open')) {
@@ -326,7 +353,12 @@ function initCore() {
   bindTouchBtn('tb-reload', () => engine.startReload());
   bindTouchBtn('tb-crouch', () => { engine.input.crouching = !engine.input.crouching; });
   bindTouchBtn('tb-c4', () => { engine.input.interacting = true; }, () => { engine.input.interacting = false; });
+  bindTouchBtn('tb-morph', () => engine.toggleWeaponMorph());
+  bindTouchBtn('tb-heal', () => engine.useAwakeningElixir());
   bindTouchBtn('tb-menu', () => openPauseMenu());
+
+  els.skillMorph.addEventListener('click', () => engine.toggleWeaponMorph());
+  els.skillHeal.addEventListener('click', () => engine.useAwakeningElixir());
 
   // Chat input handler
   els.chatInput.addEventListener('keydown', (e) => {
@@ -614,6 +646,21 @@ function updateHud(h) {
   if (showC4) {
     els.c4PromptText.textContent = h.c4.canPlant ? 'GIỮ [E] HOẶC NÚT C4 ĐỂ ĐẶT BOM' : 'GIỮ [E] HOẶC NÚT C4 ĐỂ GỠ BOM';
     els.c4BarFill.style.width = `${Math.round(h.c4.actionProgress * 100)}%`;
+  }
+
+  // Skill pills (Weapon Morph [F] & Awakening Elixir [H])
+  els.skillMorph.style.display = h.morphable && h.alive ? 'inline-block' : 'none';
+  els.tbMorph.classList.toggle('show', Boolean(h.morphable && h.alive));
+  if (h.morphable) {
+    els.skillMorph.textContent = h.phantomMorph ? '❄ [F] HOLOGRAM (+15% RPM)' : '🔥 [F] HỎA NGỤC (+12% DMG)';
+    els.skillMorph.className = `skill-pill ${h.phantomMorph ? '' : 'fire'}`;
+  }
+
+  els.skillHeal.style.display = h.hasElixir && h.alive ? 'inline-block' : 'none';
+  els.tbHeal.classList.toggle('show', Boolean(h.hasElixir && h.alive));
+  if (h.hasElixir) {
+    els.skillHeal.textContent = h.elixirCooldown > 0 ? `🧪 [H] ${h.elixirCooldown}s` : '🧪 [H] HỒI MÁU';
+    els.skillHeal.classList.toggle('cd', h.elixirCooldown > 0);
   }
 
   drawRadar(h.radar);
@@ -1006,54 +1053,144 @@ function bindPlayTab() {
 
 function renderArmoryTab() {
   const p = progression.profile;
-  const list = Object.values(WEAPONS).filter((w) => w.slot >= 1 && w.slot <= 3 && w.id !== 'mutant_claws' && w.id !== 'hero_railgun');
-  const eqSet = new Set([p.loadout.primary, p.loadout.secondary, p.loadout.melee]);
+  const sub = state.armorySubTab || 'weapons';
 
   return `
     <div class="panel">
       <div class="panel-title">
-        <span>KHO VŨ KHÍ TÁC CHIẾN & SKIN VIP</span>
-        <span style="color:#94a3b8;">Sở hữu: ${p.ownedWeapons.length} vũ khí • Mở thêm VIP tại Hòm Báu Vật!</span>
+        <span>KHO ĐỒ VVIP — VŨ KHÍ, NHÂN VẬT & TRANG BỊ CHIẾN THUẬT</span>
+        <span style="color:#facc15;">GP hiện có: ${p.gp.toLocaleString()} GP</span>
       </div>
-      <div class="armory-grid">
-        ${list.map((w) => {
-          const owned = p.ownedWeapons.includes(w.id);
-          const equipped = eqSet.has(w.id);
-          const dmgPct = Math.min(100, Math.round((w.damage / 130) * 100));
-          const rpmPct = Math.min(100, Math.round(((w.fireRate || 100) / 850) * 100));
-          return `
-            <div class="weapon-card ${w.vip ? 'vip' : ''} ${equipped ? 'equipped' : ''}">
-              <div style="display:flex;justify-content:space-between;align-items:center;">
-                <strong style="font-size:15px;color:${w.vip ? '#fde047' : '#fff'};">${w.name}</strong>
-                <span style="font-size:10px;font-weight:800;padding:2px 6px;border-radius:4px;background:${w.vip ? '#f59e0b' : '#334155'};color:${w.vip ? '#000' : '#cbd5e1'};">
-                  ${w.vip ? 'VIP LEGEND' : `SLOT ${w.slot}`}
-                </span>
-              </div>
-              <p style="font-size:12px;color:#94a3b8;min-height:34px;">${w.desc}</p>
-              <div style="font-size:11px;color:#cbd5e1;">
-                Sát thương (${w.damage})
-                <div class="stat-bar"><div class="stat-fill" style="width:${dmgPct}%"></div></div>
-              </div>
-              <div style="font-size:11px;color:#cbd5e1;">
-                Tốc độ bắn (${w.fireRate} RPM) • Đạn: ${w.magSize}/${w.reserve}
-                <div class="stat-bar"><div class="stat-fill" style="width:${rpmPct}%"></div></div>
-              </div>
-              <div style="margin-top:6px;">
-                ${equipped
-                  ? `<button class="btn-ghost" style="width:100%;border-color:#38bdf8;color:#38bdf8;" disabled>✓ ĐANG TRANG BỊ</button>`
-                  : owned
-                    ? `<button class="btn-secondary btn-equip" data-id="${w.id}" style="width:100%;padding:9px;">TRANG BỊ NGAY</button>`
-                    : `<button class="btn-ghost btn-go-gacha" style="width:100%;color:#facc15;border-color:rgba(245,158,11,0.5);">🔒 MỞ TẠI HÒM BÁU VẬT</button>`}
-              </div>
+
+      <div class="subtab-bar">
+        <button class="subtab-btn ${sub === 'weapons' ? 'active' : ''}" data-sub="weapons">🔫 VŨ KHÍ VVIP (${p.ownedWeapons.length})</button>
+        <button class="subtab-btn ${sub === 'characters' ? 'active' : ''}" data-sub="characters">🧑‍✈️ NHÂN VẬT VVIP (${(p.ownedCharacters || []).length}/5)</button>
+        <button class="subtab-btn ${sub === 'gear' ? 'active' : ''}" data-sub="gear">🛡 TRANG BỊ & PHỤ KIỆN (${(p.equippedGear || []).length}/5)</button>
+      </div>
+
+      ${sub === 'weapons' ? renderArmoryWeapons() : ''}
+      ${sub === 'characters' ? renderArmoryCharacters() : ''}
+      ${sub === 'gear' ? renderArmoryGear() : ''}
+    </div>
+  `;
+}
+
+function renderArmoryWeapons() {
+  const p = progression.profile;
+  const list = Object.values(WEAPONS).filter(
+    (w) => w.slot >= 1 && w.slot <= 3 && !['mutant_claws', 'hero_railgun', 'hero_dual_blades'].includes(w.id)
+  );
+  const eqSet = new Set([p.loadout.primary, p.loadout.secondary, p.loadout.melee]);
+
+  return `
+    <div class="armory-grid">
+      ${list.map((w) => {
+        const owned = p.ownedWeapons.includes(w.id);
+        const equipped = eqSet.has(w.id);
+        const dmgPct = Math.min(100, Math.round((w.damage / 135) * 100));
+        const rpmPct = Math.min(100, Math.round(((w.fireRate || 100) / 850) * 100));
+        return `
+          <div class="weapon-card ${w.vip ? 'vip' : ''} ${equipped ? 'equipped' : ''}">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:4px;">
+              <strong style="font-size:14.5px;color:${w.rarity === 'vvip' ? '#fde047' : w.vip ? '#fb923c' : '#fff'};">${w.name}</strong>
+              <span style="font-size:10px;font-weight:800;padding:2px 6px;border-radius:4px;background:${w.rarity === 'vvip' ? 'linear-gradient(90deg,#f59e0b,#ef4444)' : w.vip ? '#f59e0b' : '#334155'};color:${w.vip ? '#000' : '#cbd5e1'};">
+                ${w.morphable ? '⚡ VVIP MORPH' : w.rarity === 'vvip' ? 'VVIP' : w.vip ? 'VIP' : `SLOT ${w.slot}`}
+              </span>
             </div>
-          `;
-        }).join('')}
-      </div>
+            <p style="font-size:11.5px;color:#94a3b8;min-height:34px;">${w.desc}</p>
+            <div style="font-size:11px;color:#cbd5e1;">
+              Sát thương (${w.damage})
+              <div class="stat-bar"><div class="stat-fill" style="width:${dmgPct}%"></div></div>
+            </div>
+            <div style="font-size:11px;color:#cbd5e1;">
+              Tốc bắn (${w.fireRate} RPM) • Đạn: ${w.magSize}/${w.reserve}
+              <div class="stat-bar"><div class="stat-fill" style="width:${rpmPct}%"></div></div>
+            </div>
+            <div style="margin-top:6px;">
+              ${equipped
+                ? `<button class="btn-ghost" style="width:100%;border-color:#38bdf8;color:#38bdf8;" disabled>✓ ĐANG TRANG BỊ</button>`
+                : owned
+                  ? `<button class="btn-secondary btn-equip" data-id="${w.id}" style="width:100%;padding:9px;">TRANG BỊ NGAY</button>`
+                  : `<button class="btn-ghost btn-go-gacha" style="width:100%;color:#facc15;border-color:rgba(245,158,11,0.5);">🔒 MỞ TẠI BÁU VẬT / HỘP VVIP</button>`}
+            </div>
+          </div>
+        `;
+      }).join('')}
+    </div>
+  `;
+}
+
+function renderArmoryCharacters() {
+  const p = progression.profile;
+  return `
+    <div class="armory-grid">
+      ${Object.values(CHARACTERS).map((c) => {
+        const owned = (p.ownedCharacters || []).includes(c.id);
+        const active = p.equippedCharacter === c.id;
+        return `
+          <div class="weapon-card ${c.rarity === 'vvip' ? 'vip' : ''} ${active ? 'equipped' : ''}">
+            <div style="display:flex;justify-content:space-between;align-items:center;">
+              <strong style="font-size:16px;color:${c.accent};">${c.name}</strong>
+              <span style="font-size:10px;font-weight:900;padding:2px 7px;border-radius:4px;background:${c.rarity === 'vvip' ? '#f59e0b' : '#334155'};color:${c.rarity === 'vvip' ? '#000' : '#fff'};">${c.rarity.toUpperCase()}</span>
+            </div>
+            <div style="font-size:11.5px;color:#cbd5e1;font-weight:700;">${c.title}</div>
+            <p style="font-size:12px;color:#94a3b8;min-height:38px;">${c.perk}</p>
+            <div style="font-size:11px;color:#e2e8f0;display:grid;grid-template-columns:1fr 1fr;gap:4px;">
+              <span>⚡ Tốc chạy: +${Math.round((c.speedBonus - 1) * 100)}%</span>
+              <span>🦘 Nhảy cao: +${Math.round((c.jumpBonus - 1) * 100)}%</span>
+              <span>🔄 Nạp đạn: +${Math.round((c.reloadBonus - 1) * 100)}%</span>
+              <span>🛡 Giáp AC: +${c.armorBonus}</span>
+            </div>
+            <div style="margin-top:8px;">
+              ${active
+                ? `<button class="btn-ghost" style="width:100%;border-color:#38bdf8;color:#38bdf8;" disabled>✓ ĐANG XUẤT TRẬN</button>`
+                : owned
+                  ? `<button class="btn-secondary btn-char" data-id="${c.id}" style="width:100%;padding:9px;">CHỌN NHÂN VẬT</button>`
+                  : `<button class="btn-primary btn-char" data-id="${c.id}" style="width:100%;padding:9px;font-size:12px;">MỞ KHÓA (${c.priceGP.toLocaleString()} GP)</button>`}
+            </div>
+          </div>
+        `;
+      }).join('')}
+    </div>
+  `;
+}
+
+function renderArmoryGear() {
+  const p = progression.profile;
+  return `
+    <div class="armory-grid">
+      ${Object.values(TACTICAL_GEAR).map((g) => {
+        const owned = (p.ownedGear || []).includes(g.id);
+        const equipped = (p.equippedGear || []).includes(g.id);
+        return `
+          <div class="weapon-card ${owned ? 'vip' : ''} ${equipped ? 'equipped' : ''}">
+            <div style="display:flex;justify-content:space-between;align-items:center;">
+              <strong style="font-size:15px;color:#fde68a;">${g.icon} ${g.name}</strong>
+              <span style="font-size:10px;font-weight:800;color:${equipped ? '#4ade80' : '#94a3b8'};">${equipped ? 'ĐANG BẬT' : owned ? 'ĐÃ SỞ HỮU' : 'CỬA HÀNG'}</span>
+            </div>
+            <p style="font-size:12px;color:#cbd5e1;min-height:46px;">${g.desc}</p>
+            <div style="margin-top:6px;">
+              ${equipped
+                ? `<button class="btn-ghost btn-gear" data-id="${g.id}" style="width:100%;border-color:#4ade80;color:#4ade80;">✓ ĐANG TRANG BỊ (Bấm để tháo)</button>`
+                : owned
+                  ? `<button class="btn-secondary btn-gear" data-id="${g.id}" style="width:100%;padding:9px;">TRANG BỊ NGAY</button>`
+                  : `<button class="btn-primary btn-gear" data-id="${g.id}" style="width:100%;padding:9px;font-size:12px;">MUA VĨNH VIỄN (${g.priceGP.toLocaleString()} GP)</button>`}
+            </div>
+          </div>
+        `;
+      }).join('')}
     </div>
   `;
 }
 
 function bindArmoryTab() {
+  els.lobby.querySelectorAll('.subtab-btn').forEach((b) => {
+    b.addEventListener('click', () => {
+      sound.playUIClick();
+      state.armorySubTab = b.dataset.sub;
+      renderLobby();
+    });
+  });
   els.lobby.querySelectorAll('.btn-equip').forEach((b) => {
     b.addEventListener('click', () => {
       sound.playUIClick();
@@ -1069,61 +1206,138 @@ function bindArmoryTab() {
       renderLobby();
     });
   });
+  els.lobby.querySelectorAll('.btn-char').forEach((b) => {
+    b.addEventListener('click', () => {
+      const res = progression.buyOrEquipCharacter(b.dataset.id);
+      if (res.ok) {
+        if (res.unlocked) sound.playGachaWin();
+        else sound.playUIClick();
+      }
+      showToast(res.msg);
+      renderLobby();
+    });
+  });
+  els.lobby.querySelectorAll('.btn-gear').forEach((b) => {
+    b.addEventListener('click', () => {
+      const res = progression.buyOrToggleGear(b.dataset.id);
+      if (res.ok) {
+        if (res.unlocked) sound.playGachaWin();
+        else sound.playUIClick();
+      }
+      showToast(res.msg);
+      renderLobby();
+    });
+  });
 }
 
 function renderGachaTab() {
-  const gp = progression.profile.gp;
+  const p = progression.profile;
+  const gp = p.gp;
   const res = state.lastGachaResult;
+  const tokens = p.vvipSelectTokens || 0;
+  const pity = (p.gachaSpins || 0) % 5;
+
   return `
     <div class="gacha-stage">
-      <div style="font-family:Orbitron;font-size:22px;font-weight:900;color:#fde047;">
-        HÒM BÁU VẬT VIP — QUAY NỔ HŨ VŨ KHÍ HUYỀN THOẠI
+      <div style="font-family:Orbitron;font-size:21px;font-weight:900;color:#fde047;">
+        BÁU VẬT QCMM & ROYAL BOX — QUAY NỔ HŨ VŨ KHÍ VVIP
       </div>
       <p style="font-size:13px;color:#cbd5e1;margin-top:6px;">
-        Cơ hội sở hữu vĩnh viễn AK-47 Inferno VIP, M4A1-S Born Beast, AWM Gold Dragon, D.E-Gold, Kukri Royal Beast!
+        Mở khóa M4A1-S Transformer, QBZ-03 Demonic Beast, Scar Light-S Bạch Hổ, AK-47-K Fury Beast, COP .357 Huyền Long, B.C Axe VVIP!
       </p>
 
       <div id="gacha-box" class="gacha-box ${state.gachaSpinning ? 'spinning' : ''}">
-        ${state.gachaSpinning ? '⚡' : res ? '★' : 'VIP'}
+        ${state.gachaSpinning ? '⚡' : res ? '★' : 'VVIP'}
       </div>
 
       ${res && !state.gachaSpinning ? `
-        <div style="margin:12px auto;max-width:420px;background:rgba(15,23,42,0.9);border:1.5px solid #facc15;border-radius:10px;padding:12px;">
-          <div style="font-size:11px;color:#38bdf8;font-weight:800;">${res.isDuplicate ? 'TRÙNG VŨ KHÍ — HOÀN 550 GP!' : '🎉 CHÚC MỪNG MỞ KHÓA & TỰ ĐỘNG TRANG BỊ!'}</div>
+        <div style="margin:12px auto;max-width:460px;background:rgba(15,23,42,0.92);border:1.5px solid #facc15;border-radius:10px;padding:12px;">
+          <div style="font-size:11px;color:#38bdf8;font-weight:800;">
+            ${res.isDuplicate ? 'TRÙNG VŨ KHÍ — HOÀN 550 GP!' : '🎉 CHÚC MỪNG MỞ KHÓA & TỰ ĐỘNG TRANG BỊ!'}
+            ${res.bonusToken ? ' • +1 HỘP TỰ CHỌN VVIP!' : ''}
+          </div>
           <div style="font-family:Orbitron;font-size:18px;font-weight:900;color:#fde047;margin-top:4px;">${res.weapon.name}</div>
           <div style="font-size:12px;color:#cbd5e1;margin-top:4px;">${res.weapon.desc}</div>
         </div>
       ` : ''}
 
-      <div style="margin-top:16px;display:flex;justify-content:center;gap:12px;align-items:center;">
+      <div style="margin-top:16px;display:flex;justify-content:center;gap:14px;align-items:center;flex-wrap:wrap;">
         <button id="btn-spin-gacha" class="btn-primary" ${state.gachaSpinning || gp < 1000 ? 'disabled style="opacity:0.5;cursor:not-allowed;"' : ''}>
-          🎲 QUAY BÁU VẬT (1,000 GP)
+          🎲 QUAY QCMM (1,000 GP)
         </button>
         <span style="font-weight:800;color:#facc15;">Hiện có: ${gp.toLocaleString()} GP</span>
+        <span style="font-size:12px;color:#38bdf8;font-weight:700;">Bảo hiểm Hộp Tự Chọn: ${pity}/5 lượt</span>
       </div>
     </div>
+
+    <div class="vvip-box-frame">
+      <div class="panel-title" style="margin-bottom:4px;">
+        <span>📦 [VVIP WEAPON SELECT BOX] — HỘP TỰ CHỌN VŨ KHÍ ĐỈNH CAO</span>
+        <span style="color:${tokens > 0 ? '#4ade80' : '#94a3b8'};">Đang có: ${tokens} Hộp Tự Chọn</span>
+      </div>
+      <p style="font-size:12px;color:#cbd5e1;">
+        Mỗi người chơi được tặng sẵn <strong>1 Hộp Tự Chọn VVIP</strong> (và nhận thêm 1 hộp sau mỗi 5 lượt quay QCMM). Bấm chọn ngay 1 siêu phẩm bên dưới để sở hữu vĩnh viễn!
+      </p>
+      <div class="vvip-select-grid">
+        ${VVIP_SELECT_WEAPONS.map((wid) => {
+          const w = WEAPONS[wid];
+          const owned = p.ownedWeapons.includes(wid);
+          return `
+            <div class="vvip-select-card">
+              <div>
+                <div style="font-weight:900;font-size:13.5px;color:#fde047;">${w.name}</div>
+                <div style="font-size:11px;color:#94a3b8;margin-top:3px;">DMG ${w.damage} • ${w.fireRate} RPM ${w.morphable ? '• ⚡ Biến Hình [F]' : ''}</div>
+              </div>
+              ${owned
+                ? `<button class="btn-ghost" style="width:100%;padding:6px;font-size:11.5px;color:#4ade80;" disabled>✓ ĐÃ SỞ HỮU</button>`
+                : `<button class="btn-primary btn-claim-select" data-id="${wid}" style="width:100%;padding:7px;font-size:11.5px;" ${tokens <= 0 ? 'disabled' : ''}>
+                    ${tokens > 0 ? 'CHỌN NHẬN NGAY' : 'CẦN 1 HỘP TỰ CHỌN'}
+                  </button>`}
+            </div>
+          `;
+        }).join('')}
+      </div>
+    </div>
+
+    <div class="cf-ticker">★ ${state.tickerMsg}</div>
   `;
 }
 
 function bindGachaTab() {
   const btn = document.getElementById('btn-spin-gacha');
-  if (!btn) return;
-  btn.addEventListener('click', () => {
-    if (state.gachaSpinning) return;
-    sound.playUIClick();
-    state.gachaSpinning = true;
-    renderLobby();
-    setTimeout(() => {
-      const result = progression.spinGacha(1000);
-      state.gachaSpinning = false;
-      if (result.ok) {
-        state.lastGachaResult = result;
-        sound.playGachaWin();
-      } else {
-        showToast(result.reason);
-      }
+  if (btn) {
+    btn.addEventListener('click', () => {
+      if (state.gachaSpinning) return;
+      sound.playUIClick();
+      state.gachaSpinning = true;
       renderLobby();
-    }, 950);
+      setTimeout(() => {
+        const result = progression.spinGacha(1000);
+        state.gachaSpinning = false;
+        if (result.ok) {
+          state.lastGachaResult = result;
+          state.tickerMsg = `[${progression.profile.nickname}] vừa quay trúng [${result.weapon.name}] từ QCMM!`;
+          sound.playGachaWin();
+        } else {
+          showToast(result.reason);
+        }
+        renderLobby();
+      }, 900);
+    });
+  }
+
+  els.lobby.querySelectorAll('.btn-claim-select').forEach((b) => {
+    b.addEventListener('click', () => {
+      const res = progression.claimSelectBoxWeapon(b.dataset.id);
+      if (res.ok) {
+        sound.playGachaWin();
+        state.tickerMsg = `[${progression.profile.nickname}] vừa mở Hộp Tự Chọn nhận [${res.weapon.name}]!`;
+        showToast(`🎉 Đã nhận & trang bị ${res.weapon.name}!`);
+        renderLobby();
+      } else {
+        showToast(res.msg);
+      }
+    });
   });
 }
 
