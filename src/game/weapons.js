@@ -1,0 +1,658 @@
+// ============================================================
+// AAA 3D First-Person Weapons + Gloved Tactical Arms + VFX
+// Inspired by CrossFire Legends (Images 1-4):
+// - Sculpted left forearm + fingerless leather combat glove cradling handguard
+// - Ribbed handguards, M4 carry handles, triangle front sights, crystal/gold skins
+// - Volumetric flame muzzle flash, ejecting brass shells & wall bullet holes!
+// ============================================================
+import * as THREE from 'three';
+import { WEAPONS } from './constants.js';
+import { getWeaponSkinTexture } from './textures.js';
+
+function getSkinMaterials(skinStyle) {
+  const darkMetal = new THREE.MeshStandardMaterial({
+    map: getWeaponSkinTexture('tactical'),
+    roughness: 0.32,
+    metalness: 0.82
+  });
+  const gripMat = new THREE.MeshStandardMaterial({ color: 0x151921, roughness: 0.65, metalness: 0.35 });
+
+  if (skinStyle === 'inferno') {
+    return {
+      body: new THREE.MeshStandardMaterial({
+        map: getWeaponSkinTexture('inferno'),
+        roughness: 0.28,
+        metalness: 0.85
+      }),
+      accent: new THREE.MeshStandardMaterial({
+        color: 0xf97316,
+        emissive: 0xea580c,
+        emissiveIntensity: 1.45,
+        roughness: 0.25,
+        metalness: 0.65
+      }),
+      trim: new THREE.MeshStandardMaterial({ color: 0xd97706, roughness: 0.22, metalness: 0.92 }),
+      grip: gripMat
+    };
+  }
+  if (skinStyle === 'beast') {
+    // Translucent Crystal Sapphire Blue like CrossFire Legends Image 1!
+    return {
+      body: new THREE.MeshStandardMaterial({
+        map: getWeaponSkinTexture('beast'),
+        color: 0x60a5fa,
+        emissive: 0x1d4ed8,
+        emissiveIntensity: 0.45,
+        roughness: 0.16,
+        metalness: 0.72
+      }),
+      accent: new THREE.MeshStandardMaterial({
+        color: 0x93c5fd,
+        emissive: 0x2563eb,
+        emissiveIntensity: 0.75,
+        roughness: 0.12,
+        metalness: 0.85
+      }),
+      trim: new THREE.MeshStandardMaterial({ color: 0x1e3a8a, roughness: 0.25, metalness: 0.9 }),
+      grip: gripMat
+    };
+  }
+  if (skinStyle === 'gold') {
+    // Gleaming Engraved Gold & Silver like CrossFire Legends Image 2 & 4!
+    return {
+      body: new THREE.MeshStandardMaterial({
+        map: getWeaponSkinTexture('gold'),
+        color: 0xfacc15,
+        emissive: 0x713f12,
+        emissiveIntensity: 0.22,
+        roughness: 0.18,
+        metalness: 0.96
+      }),
+      accent: new THREE.MeshStandardMaterial({
+        color: 0xe2e8f0,
+        roughness: 0.18,
+        metalness: 0.95
+      }),
+      trim: new THREE.MeshStandardMaterial({ color: 0xd97706, roughness: 0.22, metalness: 0.92 }),
+      grip: new THREE.MeshStandardMaterial({ color: 0x261c14, roughness: 0.6 })
+    };
+  }
+  if (skinStyle === 'wood') {
+    return {
+      body: darkMetal,
+      accent: new THREE.MeshStandardMaterial({ color: 0x854d27, roughness: 0.58, metalness: 0.12 }),
+      trim: new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.35, metalness: 0.82 }),
+      grip: new THREE.MeshStandardMaterial({ color: 0x5c2e14, roughness: 0.65 })
+    };
+  }
+  if (skinStyle === 'olive') {
+    return {
+      body: new THREE.MeshStandardMaterial({ color: 0x45543e, roughness: 0.52, metalness: 0.32 }),
+      accent: darkMetal,
+      trim: new THREE.MeshStandardMaterial({ color: 0x1f242c, roughness: 0.36, metalness: 0.85 }),
+      grip: gripMat
+    };
+  }
+  if (skinStyle === 'chrome') {
+    return {
+      body: new THREE.MeshStandardMaterial({ color: 0xdbe2ea, roughness: 0.16, metalness: 0.95 }),
+      accent: new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.24, metalness: 0.92 }),
+      trim: darkMetal,
+      grip: gripMat
+    };
+  }
+  if (skinStyle === 'mutant') {
+    return {
+      body: new THREE.MeshStandardMaterial({ color: 0x4c0519, roughness: 0.45, metalness: 0.2 }),
+      accent: new THREE.MeshStandardMaterial({ color: 0xf43f5e, emissive: 0xe11d48, emissiveIntensity: 1.5, roughness: 0.2 }),
+      trim: new THREE.MeshStandardMaterial({ color: 0xa855f7, emissive: 0x7e22ce, emissiveIntensity: 1.2 }),
+      grip: gripMat
+    };
+  }
+  return {
+    body: darkMetal,
+    accent: new THREE.MeshStandardMaterial({ color: 0x2b323d, roughness: 0.42, metalness: 0.72 }),
+    trim: new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.3, metalness: 0.85 }),
+    grip: gripMat
+  };
+}
+
+export class ViewModelManager {
+  constructor(camera) {
+    this.camera = camera;
+    this.root = new THREE.Group();
+    this.camera.add(this.root);
+
+    this.weaponMesh = null;
+    this.muzzleFlash = null;
+    this.muzzleLight = null;
+    this.currentWeaponId = null;
+    this.currentTeam = 'GR';
+
+    this.recoilZ = 0;
+    this.recoilRot = 0;
+    this.bobPhase = 0;
+    this.swayX = 0;
+    this.swayY = 0;
+    this.reloadProgress = 0;
+    this.isReloading = false;
+    this.meleeSwing = 0;
+    this.adsBlend = 0;
+    this.muzzleTimer = 0;
+
+    this.hipPos = new THREE.Vector3(0.24, -0.22, -0.44);
+    this.adsPos = new THREE.Vector3(0.0, -0.155, -0.34);
+  }
+
+  setTeam(team) {
+    if (this.currentTeam !== team) {
+      this.currentTeam = team;
+      if (this.currentWeaponId) {
+        const wid = this.currentWeaponId;
+        this.currentWeaponId = null;
+        this.buildWeapon(wid);
+      }
+    }
+  }
+
+  _buildFirstPersonArm(g, isLeftHandedSupport = true) {
+    // Realistic CrossFire first-person forearm & fingerless leather tactical glove (Images 1-4!)
+    const isBL = this.currentTeam === 'BL';
+    const skinMat = new THREE.MeshStandardMaterial({ color: 0xd19a74, roughness: 0.62 });
+    const sleeveMat = new THREE.MeshStandardMaterial({ color: isBL ? 0x4b5338 : 0x1d2b40, roughness: 0.75 });
+    const gloveMat = new THREE.MeshStandardMaterial({ color: 0x232422, roughness: 0.72, metalness: 0.15 });
+    const knuckleMat = new THREE.MeshStandardMaterial({ color: 0x3b3d38, roughness: 0.55, metalness: 0.35 });
+
+    if (isLeftHandedSupport) {
+      const arm = new THREE.Group();
+      arm.position.set(-0.11, -0.13, -0.15);
+      arm.rotation.set(0.32, 0.42, -0.48);
+
+      // Bare muscular forearm for BL (Image 1 & 2) or tactical sleeve for GR (Image 3 & 4)!
+      const forearm = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.042, 0.056, 0.36, 10),
+        isBL ? skinMat : sleeveMat
+      );
+      forearm.rotation.x = Math.PI / 2;
+      forearm.position.set(-0.04, -0.02, 0.15);
+      arm.add(forearm);
+
+      // Tactical glove palm & cuff
+      const glove = new THREE.Mesh(new THREE.BoxGeometry(0.088, 0.068, 0.11), gloveMat);
+      glove.position.set(0.02, 0.025, -0.05);
+      arm.add(glove);
+
+      // Knuckle guard
+      const knuckle = new THREE.Mesh(new THREE.BoxGeometry(0.092, 0.024, 0.032), knuckleMat);
+      knuckle.position.set(0.02, 0.058, -0.075);
+      arm.add(knuckle);
+
+      // Exposed thumb & fingers gripping handguard (Image 1 & 2!)
+      const thumb = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.016, 0.06, 8), skinMat);
+      thumb.rotation.x = 0.7;
+      thumb.position.set(0.042, 0.065, -0.08);
+      arm.add(thumb);
+
+      g.add(arm);
+    }
+  }
+
+  buildWeapon(weaponId) {
+    if (this.currentWeaponId === weaponId && this.weaponMesh) return;
+    this.currentWeaponId = weaponId;
+    if (this.weaponMesh) {
+      this.root.remove(this.weaponMesh);
+    }
+
+    const w = WEAPONS[weaponId] || WEAPONS.m4a1;
+    const mats = getSkinMaterials(w.skinStyle);
+    const g = new THREE.Group();
+
+    const addPart = (geo, mat, x, y, z, rx = 0, ry = 0, rz = 0) => {
+      const m = new THREE.Mesh(geo, mat);
+      m.position.set(x, y, z);
+      m.rotation.set(rx, ry, rz);
+      g.add(m);
+      return m;
+    };
+
+    if (w.type === 'rifle' || w.type === 'smg') {
+      // Sculpted lower & upper receiver
+      addPart(new THREE.BoxGeometry(0.068, 0.082, 0.38), mats.body, 0, 0, 0.01);
+      addPart(new THREE.BoxGeometry(0.062, 0.032, 0.34), mats.accent, 0, 0.05, -0.01);
+
+      // Iconic M4A1 Carry Handle + Rear Sight (Images 1, 3, 4!) or AK Iron Sight (Image 2!)
+      if (weaponId.startsWith('m4a1') || weaponId === 'hero_railgun') {
+        addPart(new THREE.BoxGeometry(0.032, 0.02, 0.2), mats.body, 0, 0.095, 0.01);
+        addPart(new THREE.BoxGeometry(0.032, 0.045, 0.03), mats.body, 0, 0.072, 0.09);
+        addPart(new THREE.BoxGeometry(0.032, 0.045, 0.03), mats.body, 0, 0.072, -0.07);
+        // Classic triangle front iron sight post
+        addPart(new THREE.ConeGeometry(0.022, 0.075, 3), mats.accent, 0, 0.062, -0.42);
+      } else {
+        // AK/SMG sculpted top dust cover & iron sight
+        addPart(new THREE.CylinderGeometry(0.028, 0.03, 0.3, 10), mats.accent, 0, 0.042, 0.02, Math.PI / 2);
+        addPart(new THREE.BoxGeometry(0.024, 0.04, 0.024), mats.trim, 0, 0.055, -0.42);
+      }
+
+      // Ribbed cylindrical handguard (signature CrossFire M4/AK detail!)
+      addPart(new THREE.CylinderGeometry(0.034, 0.036, 0.25, 12), mats.accent, 0, 0.006, -0.27, Math.PI / 2);
+      for (let r = 0; r < 6; r++) {
+        addPart(new THREE.TorusGeometry(0.036, 0.005, 6, 12), mats.trim, 0, 0.006, -0.17 - r * 0.038);
+      }
+
+      // Precision Barrel + Silencer / Muzzle Brake
+      const barrelLen = w.silenced ? 0.26 : 0.24;
+      addPart(new THREE.CylinderGeometry(0.012, 0.014, barrelLen, 10), mats.trim, 0, 0.012, -0.47, Math.PI / 2);
+      if (w.silenced) {
+        addPart(new THREE.CylinderGeometry(0.021, 0.021, 0.2, 12), mats.body, 0, 0.012, -0.58, Math.PI / 2);
+      } else {
+        addPart(new THREE.CylinderGeometry(0.018, 0.015, 0.055, 8), mats.accent, 0, 0.012, -0.6, Math.PI / 2);
+      }
+
+      // Magazine
+      if (weaponId === 'thompson') {
+        addPart(new THREE.CylinderGeometry(0.078, 0.078, 0.05, 16), mats.accent, 0, -0.095, -0.08, Math.PI / 2);
+      } else {
+        addPart(new THREE.BoxGeometry(0.034, 0.165, 0.068), mats.trim, 0, -0.105, -0.06, 0.22);
+      }
+
+      // Pistol grip + buffer tube & stock
+      addPart(new THREE.BoxGeometry(0.04, 0.12, 0.05), mats.grip, 0, -0.09, 0.11, -0.26);
+      addPart(new THREE.CylinderGeometry(0.022, 0.022, 0.16, 8), mats.trim, 0, 0.005, 0.26, Math.PI / 2);
+      addPart(new THREE.BoxGeometry(0.048, 0.11, 0.12), mats.accent, 0, -0.02, 0.34);
+
+      // First-person gloved support hand cradling the handguard!
+      this._buildFirstPersonArm(g, true);
+    } else if (w.type === 'sniper') {
+      addPart(new THREE.BoxGeometry(0.064, 0.082, 0.52), mats.body, 0, 0, 0.02);
+      addPart(new THREE.CylinderGeometry(0.014, 0.018, 0.54, 10), mats.trim, 0, 0.018, -0.47, Math.PI / 2);
+      addPart(new THREE.BoxGeometry(0.036, 0.036, 0.075), mats.accent, 0, 0.018, -0.74);
+      // Sniper optics tube + lenses
+      addPart(new THREE.CylinderGeometry(0.027, 0.022, 0.34, 14), mats.trim, 0, 0.095, -0.06, Math.PI / 2);
+      addPart(new THREE.CylinderGeometry(0.033, 0.033, 0.06, 14), mats.accent, 0, 0.095, -0.22, Math.PI / 2);
+      addPart(new THREE.BoxGeometry(0.042, 0.11, 0.09), mats.trim, 0, -0.08, -0.06);
+      addPart(new THREE.BoxGeometry(0.06, 0.018, 0.018), mats.accent, 0.048, 0.03, 0.12);
+      addPart(new THREE.BoxGeometry(0.046, 0.11, 0.055), mats.grip, 0, -0.085, 0.15, -0.2);
+      this._buildFirstPersonArm(g, true);
+    } else if (w.type === 'pistol') {
+      addPart(new THREE.BoxGeometry(0.052, 0.064, 0.28), mats.body, 0, 0.02, -0.06);
+      addPart(new THREE.BoxGeometry(0.044, 0.032, 0.26), mats.accent, 0, -0.022, -0.05);
+      addPart(new THREE.BoxGeometry(0.042, 0.125, 0.062), mats.grip, 0, -0.085, 0.03, -0.28);
+      this._buildFirstPersonArm(g, true);
+    } else if (w.type === 'melee') {
+      if (weaponId === 'mutant_claws') {
+        for (const side of [-1, 1]) {
+          const hand = new THREE.Group();
+          hand.position.set(side * 0.22 - 0.18, -0.08, -0.15);
+          hand.rotation.set(0.2, side * 0.35, side * -0.2);
+          const palm = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.07, 0.18), mats.body);
+          hand.add(palm);
+          for (let c = -1; c <= 1; c++) {
+            const claw = new THREE.Mesh(new THREE.ConeGeometry(0.014, 0.24, 5), mats.accent);
+            claw.rotation.x = -Math.PI / 2 - 0.18;
+            claw.position.set(c * 0.028, 0.01, -0.18);
+            hand.add(claw);
+          }
+          g.add(hand);
+        }
+      } else {
+        addPart(new THREE.CylinderGeometry(0.018, 0.02, 0.14, 8), mats.grip, 0, -0.08, 0.02, 0.18);
+        addPart(new THREE.BoxGeometry(0.018, 0.055, 0.16), mats.body, 0, 0.02, -0.06, -0.35);
+        addPart(new THREE.BoxGeometry(0.016, 0.072, 0.22), mats.accent, 0, 0.052, -0.2, 0.22);
+      }
+    } else if (w.type === 'grenade') {
+      addPart(new THREE.SphereGeometry(0.062, 12, 10), mats.body, 0, -0.02, -0.06);
+      addPart(new THREE.CylinderGeometry(0.02, 0.02, 0.05, 8), mats.trim, 0, 0.055, -0.06);
+      addPart(new THREE.TorusGeometry(0.022, 0.004, 6, 12), mats.accent, 0.025, 0.06, -0.06);
+    }
+
+    // Multi-layered Volumetric Muzzle Flash Flame (CrossFire Legends Image 2 & 4!)
+    const flashGroup = new THREE.Group();
+    const outerColor = w.skinStyle === 'beast' ? 0x38bdf8 : 0xff9f1c;
+    const outerMat = new THREE.MeshBasicMaterial({ color: outerColor, transparent: true, opacity: 0.9, side: THREE.DoubleSide });
+    const innerMat = new THREE.MeshBasicMaterial({ color: 0xfff8d6, transparent: true, opacity: 0.96, side: THREE.DoubleSide });
+
+    const flame1 = new THREE.Mesh(new THREE.PlaneGeometry(0.28, 0.28), outerMat);
+    const flame2 = new THREE.Mesh(new THREE.PlaneGeometry(0.28, 0.28), outerMat);
+    flame2.rotation.z = Math.PI / 4;
+    const spike = new THREE.Mesh(new THREE.ConeGeometry(0.055, 0.34, 6), outerMat);
+    spike.rotation.x = -Math.PI / 2;
+    spike.position.z = -0.14;
+    const core = new THREE.Mesh(new THREE.OctahedronGeometry(0.058, 0), innerMat);
+    flashGroup.add(flame1, flame2, spike, core);
+
+    flashGroup.position.set(0, 0.015, w.type === 'sniper' ? -0.78 : w.type === 'pistol' ? -0.24 : -0.68);
+    flashGroup.visible = false;
+    g.add(flashGroup);
+    this.muzzleFlash = flashGroup;
+
+    this.muzzleLight = new THREE.PointLight(outerColor, 0, 7.5);
+    this.muzzleLight.position.copy(flashGroup.position);
+    g.add(this.muzzleLight);
+
+    this.weaponMesh = g;
+    this.root.add(g);
+  }
+
+  triggerFire(weapon) {
+    if (weapon.type === 'melee' || weapon.type === 'grenade') {
+      this.meleeSwing = 1.0;
+      return;
+    }
+    this.recoilZ = Math.min(0.14, this.recoilZ + (weapon.type === 'sniper' ? 0.12 : 0.055));
+    this.recoilRot = Math.min(0.28, this.recoilRot + (weapon.type === 'sniper' ? 0.24 : 0.095));
+    this.muzzleTimer = 0.058;
+    if (this.muzzleFlash) {
+      this.muzzleFlash.visible = true;
+      this.muzzleFlash.rotation.z = Math.random() * Math.PI;
+      const sc = 0.85 + Math.random() * 0.55;
+      this.muzzleFlash.scale.set(sc, sc, sc * 1.25);
+    }
+    if (this.muzzleLight) {
+      this.muzzleLight.intensity = 7.5;
+    }
+  }
+
+  setReloading(active, progress = 0) {
+    this.isReloading = active;
+    this.reloadProgress = progress;
+  }
+
+  addLookSway(dx, dy) {
+    this.swayX = THREE.MathUtils.clamp(this.swayX - dx * 0.00025, -0.04, 0.04);
+    this.swayY = THREE.MathUtils.clamp(this.swayY + dy * 0.00025, -0.03, 0.03);
+  }
+
+  update(dt, { moving, speedRatio, isAds, isScoped, weapon }) {
+    if (!this.weaponMesh) return;
+
+    this.root.visible = !isScoped;
+    const targetAds = isAds && weapon && weapon.type !== 'melee' && weapon.type !== 'grenade' ? 1 : 0;
+    this.adsBlend = THREE.MathUtils.lerp(this.adsBlend, targetAds, Math.min(1, dt * 15));
+
+    this.recoilZ = THREE.MathUtils.lerp(this.recoilZ, 0, Math.min(1, dt * 14));
+    this.recoilRot = THREE.MathUtils.lerp(this.recoilRot, 0, Math.min(1, dt * 12));
+    this.swayX = THREE.MathUtils.lerp(this.swayX, 0, Math.min(1, dt * 10));
+    this.swayY = THREE.MathUtils.lerp(this.swayY, 0, Math.min(1, dt * 10));
+
+    if (this.muzzleTimer > 0) {
+      this.muzzleTimer -= dt;
+      if (this.muzzleTimer <= 0) {
+        if (this.muzzleFlash) this.muzzleFlash.visible = false;
+        if (this.muzzleLight) this.muzzleLight.intensity = 0;
+      }
+    }
+
+    if (moving) this.bobPhase += dt * (8.5 + speedRatio * 4.5);
+    else this.bobPhase += dt * 1.6;
+
+    const bobAmp = moving ? (1 - this.adsBlend * 0.72) * 0.011 : 0.0022;
+    const pos = new THREE.Vector3().lerpVectors(this.hipPos, this.adsPos, this.adsBlend);
+    pos.x += Math.cos(this.bobPhase) * bobAmp + this.swayX;
+    pos.y -= Math.abs(Math.sin(this.bobPhase)) * bobAmp - this.swayY;
+    pos.z += this.recoilZ;
+
+    let rotX = this.recoilRot;
+    let rotY = 0;
+    let rotZ = 0;
+
+    if (this.isReloading) {
+      const dip = Math.sin(this.reloadProgress * Math.PI);
+      pos.y -= dip * 0.14;
+      rotX -= dip * 0.45;
+      rotZ += dip * 0.55;
+    }
+
+    if (this.meleeSwing > 0) {
+      this.meleeSwing = Math.max(0, this.meleeSwing - dt * 4.2);
+      const s = Math.sin(this.meleeSwing * Math.PI);
+      pos.x -= s * 0.24;
+      pos.z -= s * 0.22;
+      rotY += s * 1.15;
+      rotX -= s * 0.55;
+    }
+
+    this.root.position.copy(pos);
+    this.root.rotation.set(rotX, rotY, rotZ);
+  }
+}
+
+// ============================================================
+// World VFX Manager: Bullet Tracers, Ejecting Brass Casings,
+// Persistent Wall Bullet Holes, Impact Sparks & Grenades
+// ============================================================
+export class VFXManager {
+  constructor(scene) {
+    this.scene = scene;
+    this.tracers = [];
+    this.sparks = [];
+    this.shells = [];
+    this.decals = [];
+    this.grenades = [];
+  }
+
+  spawnTracer(from, to, color = 0xfde047) {
+    const dir = new THREE.Vector3().subVectors(to, from);
+    const dist = dir.length();
+    if (dist < 0.5) return;
+
+    const geo = new THREE.CylinderGeometry(0.013, 0.013, Math.min(dist, 48), 4);
+    geo.rotateX(Math.PI / 2);
+    const mat = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.88 });
+    const mesh = new THREE.Mesh(geo, mat);
+    const mid = new THREE.Vector3().addVectors(from, to).multiplyScalar(0.5);
+    mesh.position.copy(mid);
+    mesh.lookAt(to);
+    this.scene.add(mesh);
+    this.tracers.push({ mesh, life: 0.075, maxLife: 0.075 });
+  }
+
+  spawnShellCasing(camera) {
+    // Eject spinning brass shell right out of the ejection port!
+    const geo = new THREE.CylinderGeometry(0.008, 0.008, 0.036, 6);
+    const mat = new THREE.MeshStandardMaterial({ color: 0xf59e0b, metalness: 0.9, roughness: 0.2 });
+    const mesh = new THREE.Mesh(geo, mat);
+    const offset = new THREE.Vector3(0.24, -0.14, -0.35).applyQuaternion(camera.quaternion);
+    mesh.position.copy(camera.position).add(offset);
+
+    const right = new THREE.Vector3(1, 0, 0).applyQuaternion(camera.quaternion);
+    const up = new THREE.Vector3(0, 1, 0).applyQuaternion(camera.quaternion);
+    const vel = right.multiplyScalar(2.4 + Math.random() * 1.2)
+      .addScaledVector(up, 1.4 + Math.random() * 0.8);
+
+    this.scene.add(mesh);
+    this.shells.push({ mesh, vel, life: 0.95 });
+  }
+
+  spawnBulletHole(point, normal) {
+    const geo = new THREE.CircleGeometry(0.075, 8);
+    const mat = new THREE.MeshBasicMaterial({
+      color: 0x111111,
+      transparent: true,
+      opacity: 0.82,
+      polygonOffset: true,
+      polygonOffsetFactor: -2,
+      side: THREE.DoubleSide
+    });
+    const m = new THREE.Mesh(geo, mat);
+    m.position.copy(point).addScaledVector(normal, 0.015);
+    m.lookAt(point.clone().add(normal));
+    this.scene.add(m);
+    this.decals.push({ mesh: m, life: 12 });
+    if (this.decals.length > 48) {
+      const old = this.decals.shift();
+      this.scene.remove(old.mesh);
+      old.mesh.geometry.dispose();
+      old.mesh.material.dispose();
+    }
+  }
+
+  spawnImpact(point, isBlood = false, isHeadshot = false) {
+    const count = isHeadshot ? 14 : 7;
+    const color = isHeadshot ? 0xfacc15 : isBlood ? 0xdc2626 : 0xfbbf24;
+    for (let i = 0; i < count; i++) {
+      const sz = isBlood ? 0.075 : 0.05;
+      const geo = new THREE.BoxGeometry(sz, sz, sz);
+      const mat = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 1 });
+      const m = new THREE.Mesh(geo, mat);
+      m.position.copy(point);
+      const vel = new THREE.Vector3(
+        (Math.random() - 0.5) * 6.5,
+        1.5 + Math.random() * 4.8,
+        (Math.random() - 0.5) * 6.5
+      );
+      this.scene.add(m);
+      this.sparks.push({ mesh: m, vel, life: 0.28 + Math.random() * 0.2 });
+    }
+  }
+
+  spawnExplosion(pos) {
+    const geo = new THREE.SphereGeometry(0.65, 12, 10);
+    const mat = new THREE.MeshBasicMaterial({ color: 0xf97316, transparent: true, opacity: 0.92 });
+    const m = new THREE.Mesh(geo, mat);
+    m.position.copy(pos);
+    this.scene.add(m);
+    this.tracers.push({ mesh: m, life: 0.4, maxLife: 0.4, expand: true });
+
+    for (let i = 0; i < 24; i++) {
+      const sg = new THREE.BoxGeometry(0.16, 0.16, 0.16);
+      const sm = new THREE.MeshBasicMaterial({ color: i % 2 ? 0xfacc15 : 0xef4444, transparent: true, opacity: 1 });
+      const p = new THREE.Mesh(sg, sm);
+      p.position.copy(pos);
+      const vel = new THREE.Vector3(
+        (Math.random() - 0.5) * 16,
+        3 + Math.random() * 10,
+        (Math.random() - 0.5) * 16
+      );
+      this.scene.add(p);
+      this.sparks.push({ mesh: p, vel, life: 0.55 + Math.random() * 0.3 });
+    }
+  }
+
+  spawnGrenade(origin, velocity, ownerId, team, onExplode) {
+    const mesh = new THREE.Mesh(
+      new THREE.SphereGeometry(0.11, 8, 8),
+      new THREE.MeshStandardMaterial({ color: 0x3f6212, emissive: 0xef4444, emissiveIntensity: 0.6 })
+    );
+    mesh.position.copy(origin);
+    this.scene.add(mesh);
+    this.grenades.push({
+      mesh,
+      vel: velocity.clone(),
+      ownerId,
+      team,
+      fuse: 2.0,
+      onExplode
+    });
+  }
+
+  update(dt, colliders) {
+    for (let i = this.tracers.length - 1; i >= 0; i--) {
+      const t = this.tracers[i];
+      t.life -= dt;
+      if (t.life <= 0) {
+        this.scene.remove(t.mesh);
+        t.mesh.geometry.dispose();
+        t.mesh.material.dispose();
+        this.tracers.splice(i, 1);
+      } else {
+        const ratio = t.life / t.maxLife;
+        t.mesh.material.opacity = ratio;
+        if (t.expand) {
+          const s = 1 + (1 - ratio) * 10;
+          t.mesh.scale.set(s, s, s);
+        }
+      }
+    }
+
+    for (let i = this.sparks.length - 1; i >= 0; i--) {
+      const s = this.sparks[i];
+      s.life -= dt;
+      if (s.life <= 0) {
+        this.scene.remove(s.mesh);
+        s.mesh.geometry.dispose();
+        s.mesh.material.dispose();
+        this.sparks.splice(i, 1);
+      } else {
+        s.vel.y -= 16 * dt;
+        s.mesh.position.addScaledVector(s.vel, dt);
+        s.mesh.material.opacity = Math.min(1, s.life * 2.5);
+      }
+    }
+
+    for (let i = this.shells.length - 1; i >= 0; i--) {
+      const sh = this.shells[i];
+      sh.life -= dt;
+      if (sh.life <= 0) {
+        this.scene.remove(sh.mesh);
+        sh.mesh.geometry.dispose();
+        sh.mesh.material.dispose();
+        this.shells.splice(i, 1);
+      } else {
+        sh.vel.y -= 14 * dt;
+        sh.mesh.position.addScaledVector(sh.vel, dt);
+        sh.mesh.rotation.x += dt * 18;
+        sh.mesh.rotation.z += dt * 14;
+      }
+    }
+
+    for (let i = this.decals.length - 1; i >= 0; i--) {
+      const d = this.decals[i];
+      d.life -= dt;
+      if (d.life <= 0) {
+        this.scene.remove(d.mesh);
+        d.mesh.geometry.dispose();
+        d.mesh.material.dispose();
+        this.decals.splice(i, 1);
+      }
+    }
+
+    for (let i = this.grenades.length - 1; i >= 0; i--) {
+      const gr = this.grenades[i];
+      gr.fuse -= dt;
+      gr.vel.y -= 18 * dt;
+      const next = gr.mesh.position.clone().addScaledVector(gr.vel, dt);
+
+      if (next.y < 0.12) {
+        next.y = 0.12;
+        gr.vel.y *= -0.45;
+        gr.vel.x *= 0.72;
+        gr.vel.z *= 0.72;
+      }
+      for (const c of colliders) {
+        if (
+          next.x > c.minX - 0.12 && next.x < c.maxX + 0.12 &&
+          next.z > c.minZ - 0.12 && next.z < c.maxZ + 0.12 &&
+          next.y > c.minY && next.y < c.maxY
+        ) {
+          gr.vel.x *= -0.5;
+          gr.vel.z *= -0.5;
+          next.copy(gr.mesh.position);
+          break;
+        }
+      }
+      gr.mesh.position.copy(next);
+
+      if (gr.fuse <= 0) {
+        const pos = gr.mesh.position.clone();
+        this.scene.remove(gr.mesh);
+        gr.mesh.geometry.dispose();
+        gr.mesh.material.dispose();
+        this.grenades.splice(i, 1);
+        this.spawnExplosion(pos);
+        if (gr.onExplode) gr.onExplode(pos, gr.ownerId, gr.team);
+      }
+    }
+  }
+
+  clear() {
+    [...this.tracers, ...this.sparks, ...this.shells, ...this.decals, ...this.grenades].forEach((x) => {
+      if (x.mesh) this.scene.remove(x.mesh);
+    });
+    this.tracers = [];
+    this.sparks = [];
+    this.shells = [];
+    this.decals = [];
+    this.grenades = [];
+  }
+}
