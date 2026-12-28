@@ -69,7 +69,18 @@ app.innerHTML = `
       <div class="ch-line ch-dot"></div>
     </div>
     <div id="hitmarker" class="hitmarker"></div>
+    <div id="dmg-arc" class="dmg-arc"></div>
     <div id="hit-comic" class="hit-comic">BAM!</div>
+
+    <div id="cod-compass" class="cod-compass">
+      <div class="cod-compass-tick"></div>
+      <span id="compass-text">W • NW • N • NE • E</span>
+    </div>
+
+    <div class="killstreak-rail">
+      <button id="btn-ks-uav" class="ks-btn">📡 [Z] UAV TRINH SÁT</button>
+      <button id="btn-ks-air" class="ks-btn" style="border-color:#ef4444;color:#fca5a5;">✈ [X] KHÔNG KÍCH</button>
+    </div>
 
     <div id="skill-bar" class="skill-bar">
       <button id="btn-skill-morph" class="skill-pill fire" style="display:none;">⚡ [F] BIẾN HÌNH</button>
@@ -170,8 +181,8 @@ app.innerHTML = `
         <span id="pause-room-code" style="color:#38bdf8;"></span>
       </div>
       <p style="font-size:13px;color:#cbd5e1;margin-bottom:14px;">
-        <strong>PC:</strong> WASD di chuyển • Chuột ngắm/bắn • Chuột phải Ngắm/Scope • R nạp đạn • 1-4 đổi súng • Q đổi nhanh • <strong>F Biến hình súng VVIP</strong> • <strong>H Uống Nước Thức Tỉnh</strong> • E đặt/gỡ C4 • Tab bảng điểm.<br/>
-        <strong>Mobile:</strong> Cần trái di chuyển • Vuốt phải xoay góc nhìn • Nút ⚡F biến hình súng & 🧪 hồi máu!
+        <strong>PC (Chuẩn COD / Battlefield):</strong> WASD di chuyển • <strong>Shift Chạy nước rút Tactical Sprint</strong> • <strong>Shift + C Trượt Slide</strong> • Chuột phải Ngắm Holo 3D / Scope • <strong>F Biến hình súng</strong> • <strong>H Hồi máu</strong> • <strong>Z Gọi UAV (3 mạng)</strong> • <strong>X Gọi Không Kích (5 mạng)</strong> • E Đặt/gỡ C4.<br/>
+        <strong>Mobile:</strong> Đẩy mạnh cần trái để tự chạy nước rút • Nút Ngồi khi chạy để Trượt Slide • Nút UAV & Không Kích hiện bên phải!
       </p>
       <div style="display:flex;flex-direction:column;gap:10px;margin-bottom:16px;">
         <label style="font-size:13px;display:flex;justify-content:space-between;align-items:center;">
@@ -277,7 +288,11 @@ const els = {
   tbHeal: document.getElementById('tb-heal'),
   skillMorph: document.getElementById('btn-skill-morph'),
   skillHeal: document.getElementById('btn-skill-heal'),
-  hitComic: document.getElementById('hit-comic')
+  hitComic: document.getElementById('hit-comic'),
+  dmgArc: document.getElementById('dmg-arc'),
+  compassText: document.getElementById('compass-text'),
+  ksUav: document.getElementById('btn-ks-uav'),
+  ksAir: document.getElementById('btn-ks-air')
 };
 
 function showToast(msg) {
@@ -356,7 +371,10 @@ function initCore() {
   bindTouchBtn('tb-ads', () => { engine.input.ads = !engine.input.ads; });
   bindTouchBtn('tb-jump', () => { engine.input.jumpQueued = true; });
   bindTouchBtn('tb-reload', () => engine.startReload());
-  bindTouchBtn('tb-crouch', () => { engine.input.crouching = !engine.input.crouching; });
+  bindTouchBtn('tb-crouch', () => {
+    if (engine.input.joyVec.y > 0.75) engine.input.slideQueued = true;
+    engine.input.crouching = !engine.input.crouching;
+  });
   bindTouchBtn('tb-c4', () => { engine.input.interacting = true; }, () => { engine.input.interacting = false; });
   bindTouchBtn('tb-morph', () => engine.toggleWeaponMorph());
   bindTouchBtn('tb-heal', () => engine.useAwakeningElixir());
@@ -364,6 +382,8 @@ function initCore() {
 
   els.skillMorph.addEventListener('click', () => engine.toggleWeaponMorph());
   els.skillHeal.addEventListener('click', () => engine.useAwakeningElixir());
+  els.ksUav.addEventListener('click', () => engine.activateUav());
+  els.ksAir.addEventListener('click', () => engine.activateAirstrike());
 
   // Chat input handler
   els.chatInput.addEventListener('keydown', (e) => {
@@ -638,12 +658,43 @@ function updateHud(h) {
     });
   }
 
-  // Scope, Crosshair, Hitmarker & Damage Vignette
+  // Scope, Dynamic Crosshair (hides cleanly when looking through 3D Holo Reflex Sight!), Hitmarker & Directional Damage Arc
   els.scope.classList.toggle('active', h.isScoped);
-  els.crosshair.style.display = h.isScoped || !h.alive ? 'none' : 'block';
+  els.crosshair.style.display = h.isScoped || h.isAds || !h.alive ? 'none' : 'block';
+  const sp = Math.round(h.crosshairSpread || 0);
+  const chTop = els.crosshair.querySelector('.ch-top');
+  const chBot = els.crosshair.querySelector('.ch-bot');
+  const chLeft = els.crosshair.querySelector('.ch-left');
+  const chRight = els.crosshair.querySelector('.ch-right');
+  if (chTop) {
+    chTop.style.top = `${-sp}px`;
+    chBot.style.bottom = `${-sp}px`;
+    chLeft.style.left = `${-sp}px`;
+    chRight.style.right = `${-sp}px`;
+  }
+
   els.hitmarker.classList.toggle('show', h.hitMarker);
   els.hitmarker.classList.toggle('head', h.hitMarkerHead);
   els.dmgVig.style.opacity = String(h.damageFlash);
+  els.dmgArc.classList.toggle('show', Boolean(h.damageDirActive));
+  if (h.damageDirActive) {
+    els.dmgArc.style.transform = `rotate(${Math.round((-h.damageDirAngle * 180) / Math.PI)}deg)`;
+  }
+
+  // Battlefield / COD Top Compass Bar (rotates with camera heading!)
+  const deg = (((-h.yaw * 180) / Math.PI) % 360 + 360) % 360;
+  const dirs = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
+  const idx = Math.round(deg / 45) % 8;
+  const dL2 = dirs[(idx + 6) % 8];
+  const dL1 = dirs[(idx + 7) % 8];
+  const dC = dirs[idx];
+  const dR1 = dirs[(idx + 1) % 8];
+  const dR2 = dirs[(idx + 2) % 8];
+  els.compassText.textContent = `${dL2} · ${dL1} · [${dC} ${String(Math.round(deg)).padStart(3, '0')}°] · ${dR1} · ${dR2}`;
+
+  // COD Killstreak Ready Buttons (UAV [Z] & Airstrike [X])
+  els.ksUav.classList.toggle('show', Boolean(h.uavReady && h.alive));
+  els.ksAir.classList.toggle('show', Boolean(h.airstrikeReady && h.alive));
 
   // C4 Plant / Defuse Prompt & Mobile C4 button
   const showC4 = h.c4.canPlant || h.c4.canDefuse;

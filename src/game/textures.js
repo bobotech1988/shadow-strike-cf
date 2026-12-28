@@ -29,54 +29,56 @@ function makeCanvasTexture(key, size, drawFn, repeatX = 1, repeatY = 1) {
 }
 
 export function getSkyTexture(theme = 'desert-industrial') {
-  return makeCanvasTexture(`sky_${theme}`, 512, (ctx, s) => {
+  return makeCanvasTexture(`sky_cod_${theme}`, 512, (ctx, s) => {
     const grad = ctx.createLinearGradient(0, 0, 0, s);
     if (theme === 'cyber-night') {
-      grad.addColorStop(0, '#040814');
-      grad.addColorStop(0.45, '#0f1f42');
-      grad.addColorStop(0.75, '#1e3a6d');
-      grad.addColorStop(1, '#0c1324');
+      grad.addColorStop(0, '#02050d');
+      grad.addColorStop(0.45, '#0b1730');
+      grad.addColorStop(0.76, '#172b4f');
+      grad.addColorStop(1, '#090f1f');
     } else if (theme === 'industrial-depot') {
-      // Bright Transport Ship / CrossFire Legends daytime blue sky!
-      grad.addColorStop(0, '#1e6ec7');
-      grad.addColorStop(0.35, '#5da9e9');
-      grad.addColorStop(0.65, '#bfe2fb');
-      grad.addColorStop(1, '#dce9f2');
+      // Battlefield 4 / MW Overcast Stormy Steel & Cold Amber Horizon!
+      grad.addColorStop(0, '#132238');
+      grad.addColorStop(0.32, '#2d4563');
+      grad.addColorStop(0.62, '#698199');
+      grad.addColorStop(0.84, '#b8a58e');
+      grad.addColorStop(1, '#4c525c');
     } else {
-      // Crisp bright desert tactical daylight sky
-      grad.addColorStop(0, '#2374c9');
-      grad.addColorStop(0.38, '#6bb1e8');
-      grad.addColorStop(0.72, '#cfe4f2');
-      grad.addColorStop(1, '#d9cfc1');
+      // Call of Duty Modern Warfare Golden-Hour War-Torn Sunset Sky!
+      grad.addColorStop(0, '#16253b');
+      grad.addColorStop(0.34, '#36506e');
+      grad.addColorStop(0.62, '#8b7e72');
+      grad.addColorStop(0.82, '#e39a58');
+      grad.addColorStop(1, '#7a5a44');
     }
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, s, s);
 
-    // Soft volumetric clouds
     if (theme !== 'cyber-night') {
-      for (let i = 0; i < 28; i++) {
+      // Dramatic volumetric storm & sunset-lit cloud bands
+      for (let i = 0; i < 36; i++) {
         const cx = Math.random() * s;
-        const cy = s * (0.22 + Math.random() * 0.42);
-        const rx = 38 + Math.random() * 72;
-        const ry = 10 + Math.random() * 20;
+        const cy = s * (0.2 + Math.random() * 0.5);
+        const rx = 45 + Math.random() * 90;
+        const ry = 10 + Math.random() * 22;
         const cg = ctx.createRadialGradient(cx, cy, 4, cx, cy, rx);
-        cg.addColorStop(0, 'rgba(255,255,255,0.65)');
-        cg.addColorStop(0.6, 'rgba(240,248,255,0.22)');
-        cg.addColorStop(1, 'rgba(255,255,255,0)');
+        const warm = cy > s * 0.48;
+        cg.addColorStop(0, warm ? 'rgba(255,212,160,0.42)' : 'rgba(200,218,236,0.34)');
+        cg.addColorStop(0.55, 'rgba(70,84,104,0.22)');
+        cg.addColorStop(1, 'rgba(30,40,55,0)');
         ctx.fillStyle = cg;
         ctx.beginPath();
         ctx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2);
         ctx.fill();
       }
-      // Bright sun glow
-      const sunG = ctx.createRadialGradient(s * 0.72, s * 0.25, 4, s * 0.72, s * 0.25, 78);
-      sunG.addColorStop(0, 'rgba(255,252,235,0.95)');
-      sunG.addColorStop(0.35, 'rgba(255,235,190,0.4)');
-      sunG.addColorStop(1, 'rgba(255,235,190,0)');
+      // Dramatic low sun bloom glow
+      const sunG = ctx.createRadialGradient(s * 0.75, s * 0.64, 5, s * 0.75, s * 0.64, 110);
+      sunG.addColorStop(0, 'rgba(255,245,210,0.95)');
+      sunG.addColorStop(0.3, 'rgba(255,170,85,0.48)');
+      sunG.addColorStop(1, 'rgba(255,140,60,0)');
       ctx.fillStyle = sunG;
       ctx.fillRect(0, 0, s, s);
     } else {
-      // Starfield
       ctx.fillStyle = 'rgba(255,255,255,0.7)';
       for (let i = 0; i < 120; i++) {
         ctx.fillRect(Math.random() * s, Math.random() * s * 0.55, 2, 2);
@@ -388,12 +390,25 @@ export function getWeaponSkinTexture(style = 'tactical') {
         ctx.stroke();
       }
     } else {
-      // Brushed gunmetal
-      ctx.fillStyle = '#272c34';
+      // Gritty COD Modern Warfare dark weathered gunmetal + carbon weave!
+      ctx.fillStyle = '#1b1f26';
       ctx.fillRect(0, 0, s, s);
-      for (let y = 0; y < s; y += 3) {
-        ctx.fillStyle = y % 6 === 0 ? 'rgba(255,255,255,0.04)' : 'rgba(0,0,0,0.08)';
-        ctx.fillRect(0, y, s, 2);
+      for (let y = 0; y < s; y += 6) {
+        for (let x = 0; x < s; x += 6) {
+          ctx.fillStyle = ((x + y) / 6) % 2 === 0 ? 'rgba(255,255,255,0.035)' : 'rgba(0,0,0,0.14)';
+          ctx.fillRect(x, y, 5, 5);
+        }
+      }
+      // Subtle metallic wear scratches
+      ctx.strokeStyle = 'rgba(200,215,230,0.07)';
+      ctx.lineWidth = 1;
+      for (let i = 0; i < 30; i++) {
+        const sx = Math.random() * s;
+        const sy = Math.random() * s;
+        ctx.beginPath();
+        ctx.moveTo(sx, sy);
+        ctx.lineTo(sx + 18 + Math.random() * 25, sy + (Math.random() - 0.5) * 4);
+        ctx.stroke();
       }
     }
   });

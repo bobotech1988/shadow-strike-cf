@@ -225,18 +225,26 @@ export function buildWeapon3DMesh(weaponId, isPhantomMorph = false) {
       addPart(new THREE.BoxGeometry(recW, 0.084, 0.38), mats.body, 0, 0, 0.01);
       addPart(new THREE.BoxGeometry(recW - 0.008, 0.032, 0.34), mats.accent, 0, 0.05, -0.01);
 
-      // Optics / Carry handle / Holographic red dot glass
-      if (weaponId.startsWith('m4a1') || weaponId === 'hero_railgun') {
-        addPart(new THREE.BoxGeometry(0.032, 0.02, 0.2), mats.body, 0, 0.095, 0.01);
-        addPart(new THREE.BoxGeometry(0.032, 0.045, 0.03), mats.body, 0, 0.072, 0.09);
-        addPart(new THREE.BoxGeometry(0.032, 0.045, 0.03), mats.body, 0, 0.072, -0.07);
-        addPart(new THREE.ConeGeometry(0.022, 0.075, 3), mats.accent, 0, 0.062, -0.42);
-      } else {
-        // Holo Red-Dot sight frame + glowing red aiming dot!
-        addPart(new THREE.BoxGeometry(0.044, 0.038, 0.068), mats.trim, 0, 0.076, 0.02);
-        addPart(new THREE.BoxGeometry(0.008, 0.008, 0.004), new THREE.MeshBasicMaterial({ color: 0xff2222 }), 0, 0.078, 0.02);
-        addPart(new THREE.BoxGeometry(0.022, 0.036, 0.022), mats.trim, 0, 0.054, -0.4);
-      }
+      // Optics: True COD EOTech / Reflex Holographic Sight with glowing red dot + green laser module!
+      const holoFrameMat = new THREE.MeshStandardMaterial({ color: 0x161a20, roughness: 0.35, metalness: 0.85 });
+      const holoGlassMat = new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.14, side: THREE.DoubleSide });
+      const dotMat = new THREE.MeshBasicMaterial({ color: 0xff2a2a });
+      // Open-top reflex sight housing (sides + base + lens + HDR glowing red dot!)
+      addPart(new THREE.BoxGeometry(0.052, 0.012, 0.088), holoFrameMat, 0, 0.068, 0.01);
+      addPart(new THREE.BoxGeometry(0.006, 0.044, 0.075), holoFrameMat, -0.024, 0.092, 0.01);
+      addPart(new THREE.BoxGeometry(0.006, 0.044, 0.075), holoFrameMat, 0.024, 0.092, 0.01);
+      addPart(new THREE.BoxGeometry(0.054, 0.006, 0.075), holoFrameMat, 0, 0.114, 0.01);
+      addPart(new THREE.PlaneGeometry(0.042, 0.038), holoGlassMat, 0, 0.092, -0.01);
+      addPart(new THREE.SphereGeometry(0.0034, 6, 6), dotMat, 0, 0.092, -0.01);
+
+      // Right-rail PEQ-15 Tactical Laser Box + glowing green laser emitter!
+      addPart(new THREE.BoxGeometry(0.024, 0.022, 0.075), holoFrameMat, 0.044, 0.024, -0.22);
+      const laserBeam = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.0018, 0.0018, 2.2, 4).rotateX(Math.PI / 2),
+        new THREE.MeshBasicMaterial({ color: 0x22ff66, transparent: true, opacity: 0.38 })
+      );
+      laserBeam.position.set(0.046, 0.024, -1.36);
+      g.add(laserBeam);
 
       // Ribbed cylindrical handguard (or shotgun pump!)
       addPart(new THREE.CylinderGeometry(0.034, 0.036, 0.26, 12), mats.accent, 0, 0.006, -0.27, Math.PI / 2);
@@ -371,10 +379,13 @@ export class ViewModelManager {
     this.isReloading = false;
     this.meleeSwing = 0;
     this.adsBlend = 0;
+    this.sprintBlend = 0;
+    this.slideBlend = 0;
     this.muzzleTimer = 0;
 
-    this.hipPos = new THREE.Vector3(0.24, -0.22, -0.44);
-    this.adsPos = new THREE.Vector3(0.0, -0.155, -0.34);
+    // Eye-level ADS aligns the 3D Holo Reflex Red Dot directly on screen center!
+    this.hipPos = new THREE.Vector3(0.23, -0.21, -0.43);
+    this.adsPos = new THREE.Vector3(0.0, -0.092, -0.26);
   }
 
   setTeam(team) {
@@ -518,12 +529,14 @@ export class ViewModelManager {
     this.swayY = THREE.MathUtils.clamp(this.swayY + dy * 0.00025, -0.03, 0.03);
   }
 
-  update(dt, { moving, speedRatio, isAds, isScoped, weapon }) {
+  update(dt, { moving, speedRatio, isAds, isScoped, sprinting, sliding, weapon }) {
     if (!this.weaponMesh) return;
 
     this.root.visible = !isScoped;
     const targetAds = isAds && weapon && weapon.type !== 'melee' && weapon.type !== 'grenade' ? 1 : 0;
-    this.adsBlend = THREE.MathUtils.lerp(this.adsBlend, targetAds, Math.min(1, dt * 15));
+    this.adsBlend = THREE.MathUtils.lerp(this.adsBlend, targetAds, Math.min(1, dt * 16));
+    this.sprintBlend = THREE.MathUtils.lerp(this.sprintBlend, sprinting && !isAds && !sliding ? 1 : 0, Math.min(1, dt * 10));
+    this.slideBlend = THREE.MathUtils.lerp(this.slideBlend, sliding ? 1 : 0, Math.min(1, dt * 12));
 
     // Crisp rapid recoil recovery so gun stays rock-steady while spraying
     this.recoilZ = THREE.MathUtils.lerp(this.recoilZ, 0, Math.min(1, dt * 20));
@@ -539,18 +552,23 @@ export class ViewModelManager {
       }
     }
 
-    if (moving) this.bobPhase += dt * (8.5 + speedRatio * 4.5);
-    else this.bobPhase += dt * 1.6;
+    if (moving) this.bobPhase += dt * (sprinting ? 14.5 : 8.5 + speedRatio * 4.0);
+    else this.bobPhase += dt * 1.5;
 
-    const bobAmp = moving ? (1 - this.adsBlend * 0.72) * 0.011 : 0.0022;
+    const bobAmp = moving ? (1 - this.adsBlend * 0.85) * (sprinting ? 0.019 : 0.01) : 0.002;
     const pos = new THREE.Vector3().lerpVectors(this.hipPos, this.adsPos, this.adsBlend);
     pos.x += Math.cos(this.bobPhase) * bobAmp + this.swayX;
     pos.y -= Math.abs(Math.sin(this.bobPhase)) * bobAmp - this.swayY;
     pos.z += this.recoilZ;
 
-    let rotX = this.recoilRot;
-    let rotY = 0;
-    let rotZ = 0;
+    // COD Modern Warfare Tactical Sprint pose (muzzle angled high across chest!)
+    pos.x -= this.sprintBlend * 0.09;
+    pos.y += this.sprintBlend * 0.04;
+    let rotX = this.recoilRot + this.sprintBlend * 0.42;
+    let rotY = this.sprintBlend * 0.55;
+    let rotZ = this.sprintBlend * 0.22 + this.slideBlend * 0.62;
+    pos.x -= this.slideBlend * 0.05;
+    pos.y -= this.slideBlend * 0.04;
 
     if (this.isReloading) {
       const dip = Math.sin(this.reloadProgress * Math.PI);

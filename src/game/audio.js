@@ -213,6 +213,26 @@ class SoundEngine {
     });
   }
 
+  playSlide() {
+    this.init();
+    if (!this.ctx) return;
+    this._playNoise({ duration: 0.45, freq: 720, q: 0.9, filterType: 'bandpass', gain: 0.24, decay: 0.42 });
+  }
+
+  playUavPing() {
+    this.init();
+    if (!this.ctx) return;
+    this._playTone({ type: 'sine', freqStart: 1320, freqEnd: 1760, duration: 0.16, gain: 0.22 });
+    this._playTone({ type: 'sine', freqStart: 1760, freqEnd: 1760, duration: 0.22, gain: 0.16, delay: 0.15 });
+  }
+
+  playJetFlyby() {
+    this.init();
+    if (!this.ctx) return;
+    this._playNoise({ duration: 1.4, freq: 580, q: 1.4, filterType: 'bandpass', gain: 0.48, decay: 1.35 });
+    this._playTone({ type: 'sawtooth', freqStart: 360, freqEnd: 95, duration: 1.25, gain: 0.2 });
+  }
+
   announce(text) {
     try {
       if (!('speechSynthesis' in window) || this.volume <= 0.05) return;

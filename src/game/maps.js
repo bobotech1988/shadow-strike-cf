@@ -32,20 +32,20 @@ export function buildMap(scene, mapId = 'crossroad') {
   group.add(skyDome);
 
   const isNight = meta.theme === 'cyber-night';
-  scene.background = new THREE.Color(isNight ? 0x060b17 : 0x7cb9e8);
-  scene.fog = new THREE.FogExp2(isNight ? 0x0b1326 : 0xb8cad8, isNight ? 0.0085 : 0.0045);
+  scene.background = new THREE.Color(isNight ? 0x050914 : 0x3b4d63);
+  scene.fog = new THREE.FogExp2(isNight ? 0x091124 : meta.theme === 'industrial-depot' ? 0x566474 : 0x7e6d5d, isNight ? 0.0095 : 0.0075);
 
-  // Crisp realistic lighting (bright daylight bounce like CrossFire Legends Images 1-3!)
+  // Cinematic Call of Duty / Battlefield Golden-Hour Raking Lighting!
   const hemi = new THREE.HemisphereLight(
-    isNight ? 0x7dd3fc : 0xf0f7ff,
-    isNight ? 0x1e293b : 0x6b6355,
-    isNight ? 1.0 : 1.25
+    isNight ? 0x7dd3fc : 0x9bb8d9,
+    isNight ? 0x162033 : 0x3a3228,
+    isNight ? 0.9 : 0.95
   );
   hemi.position.set(0, 50, 0);
   group.add(hemi);
 
-  const sun = new THREE.DirectionalLight(isNight ? 0x818cf8 : 0xfff4dc, isNight ? 1.2 : 1.75);
-  sun.position.set(34, 52, 24);
+  const sun = new THREE.DirectionalLight(isNight ? 0x818cf8 : 0xffbd7a, isNight ? 1.15 : 2.1);
+  sun.position.set(42, 30, 26); // Low golden-hour angle for long dramatic Battlefield shadows!
   sun.castShadow = true;
   sun.shadow.mapSize.width = 1024;
   sun.shadow.mapSize.height = 1024;
@@ -59,10 +59,134 @@ export function buildMap(scene, mapId = 'crossroad') {
   sun.shadow.camera.bottom = -d;
   group.add(sun);
 
-  // Subtle rim fill light so soldiers always have crisp depth
-  const fill = new THREE.DirectionalLight(isNight ? 0x38bdf8 : 0x93c5fd, 0.55);
-  fill.position.set(-28, 22, -26);
+  // Cool blue tactical rim fill light (classic Frostbite Orange-and-Teal contrast!)
+  const fill = new THREE.DirectionalLight(isNight ? 0x38bdf8 : 0x60a5fa, 0.7);
+  fill.position.set(-34, 24, -30);
   group.add(fill);
+
+  // Distant War-Torn City Skyline & Radar Towers outside the arena perimeter!
+  const skylineMat = new THREE.MeshStandardMaterial({ color: isNight ? 0x0c1426 : 0x2a3340, roughness: 0.95 });
+  const beaconMat = new THREE.MeshBasicMaterial({ color: 0xff2233 });
+  for (let i = 0; i < 28; i++) {
+    const ang = (i / 28) * Math.PI * 2;
+    const dist = 76 + (i % 4) * 14;
+    const bh = 16 + ((i * 19) % 34);
+    const bw = 9 + ((i * 7) % 12);
+    const bld = new THREE.Mesh(new THREE.BoxGeometry(bw, bh, bw), skylineMat);
+    bld.position.set(Math.cos(ang) * dist, bh / 2 - 2, Math.sin(ang) * dist);
+    group.add(bld);
+    if (bh > 32) {
+      const ant = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.15, 8, 5), skylineMat);
+      ant.position.set(bld.position.x, bh + 2, bld.position.z);
+      const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.45, 6, 6), beaconMat);
+      lamp.position.set(bld.position.x, bh + 6.2, bld.position.z);
+      group.add(ant, lamp);
+    }
+  }
+
+  // Floating Atmospheric Battlefield Dust & Glowing Embers!
+  const pCount = 180;
+  const pPos = new Float32Array(pCount * 3);
+  for (let i = 0; i < pCount; i++) {
+    pPos[i * 3] = (Math.random() - 0.5) * 76;
+    pPos[i * 3 + 1] = 0.8 + Math.random() * 11;
+    pPos[i * 3 + 2] = (Math.random() - 0.5) * 76;
+  }
+  const pGeo = new THREE.BufferGeometry();
+  pGeo.setAttribute('position', new THREE.BufferAttribute(pPos, 3));
+  const dustMat = new THREE.PointsMaterial({
+    color: isNight ? 0x38bdf8 : 0xffb366,
+    size: 0.14,
+    transparent: true,
+    opacity: 0.7
+  });
+  const dustPoints = new THREE.Points(pGeo, dustMat);
+  group.add(dustPoints);
+
+  // Reusable Battlefield Prop Builders: Armored Humvee, Jersey Barriers, Sandbags & Floodlights!
+  const armorHullMat = new THREE.MeshStandardMaterial({ color: 0x4b533e, roughness: 0.62, metalness: 0.35 });
+  const tireMat = new THREE.MeshStandardMaterial({ color: 0x16181c, roughness: 0.9 });
+  const glassMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.15, metalness: 0.85 });
+  const headlightMat = new THREE.MeshBasicMaterial({ color: 0xffd166 });
+  const concreteBarrierMat = new THREE.MeshStandardMaterial({ color: 0x858a8c, roughness: 0.9 });
+  const sandbagMat = new THREE.MeshStandardMaterial({ color: 0x9c8b6b, roughness: 0.95 });
+
+  const addArmoredHumvee = (x, z, ry = 0) => {
+    const v = new THREE.Group();
+    v.position.set(x, 0, z);
+    v.rotation.y = ry;
+    const chassis = new THREE.Mesh(new THREE.BoxGeometry(2.3, 0.95, 4.7), armorHullMat);
+    chassis.position.y = 0.92; chassis.castShadow = true; chassis.receiveShadow = true;
+    const cabin = new THREE.Mesh(new THREE.BoxGeometry(2.15, 0.88, 2.3), armorHullMat);
+    cabin.position.set(0, 1.75, 0.1); cabin.castShadow = true;
+    const windshield = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.45, 2.34), glassMat);
+    windshield.position.set(0, 1.78, 0.1);
+    const turret = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.52, 0.32, 10), armorHullMat);
+    turret.position.set(0, 2.32, 0.25);
+    const hl1 = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.18, 0.08), headlightMat);
+    hl1.position.set(-0.78, 1.02, -2.36);
+    const hl2 = hl1.clone(); hl2.position.x = 0.78;
+    v.add(chassis, cabin, windshield, turret, hl1, hl2);
+    [[-1.18, -1.45], [1.18, -1.45], [-1.18, 1.45], [1.18, 1.45]].forEach(([wx, wz]) => {
+      const wheel = new THREE.Mesh(new THREE.CylinderGeometry(0.48, 0.48, 0.36, 12), tireMat);
+      wheel.rotation.z = Math.PI / 2;
+      wheel.position.set(wx, 0.48, wz);
+      wheel.castShadow = true;
+      v.add(wheel);
+    });
+    group.add(v);
+    shootables.push(chassis, cabin);
+    const bx = Math.abs(Math.cos(ry)) * 1.25 + Math.abs(Math.sin(ry)) * 2.4;
+    const bz = Math.abs(Math.sin(ry)) * 1.25 + Math.abs(Math.cos(ry)) * 2.4;
+    colliders.push({ minX: x - bx, maxX: x + bx, minY: 0, maxY: 2.2, minZ: z - bz, maxZ: z + bz, mesh: chassis });
+  };
+
+  const addJerseyBarrier = (x, z, ry = 0) => {
+    const b = new THREE.Group();
+    b.position.set(x, 0, z);
+    b.rotation.y = ry;
+    const base = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.45, 0.8), concreteBarrierMat);
+    base.position.y = 0.22; base.castShadow = true; base.receiveShadow = true;
+    const top = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.72, 0.42), concreteBarrierMat);
+    top.position.y = 0.78; top.castShadow = true; top.receiveShadow = true;
+    b.add(base, top);
+    group.add(b);
+    shootables.push(base, top);
+    const bx = Math.abs(Math.cos(ry)) * 1.6 + Math.abs(Math.sin(ry)) * 0.42;
+    const bz = Math.abs(Math.sin(ry)) * 1.6 + Math.abs(Math.cos(ry)) * 0.42;
+    colliders.push({ minX: x - bx, maxX: x + bx, minY: 0, maxY: 1.15, minZ: z - bz, maxZ: z + bz, mesh: top });
+  };
+
+  const addSandbagWall = (x, z, ry = 0) => {
+    const sb = new THREE.Group();
+    sb.position.set(x, 0, z);
+    sb.rotation.y = ry;
+    for (let row = 0; row < 3; row++) {
+      for (let col = -1; col <= 1; col++) {
+        const bag = new THREE.Mesh(new THREE.SphereGeometry(0.42, 7, 6), sandbagMat);
+        bag.scale.set(1.35, 0.6, 0.85);
+        bag.position.set(col * 0.92 + (row % 2) * 0.2, 0.24 + row * 0.36, 0);
+        bag.castShadow = true; bag.receiveShadow = true;
+        sb.add(bag);
+        shootables.push(bag);
+      }
+    }
+    group.add(sb);
+    const bx = Math.abs(Math.cos(ry)) * 1.6 + Math.abs(Math.sin(ry)) * 0.45;
+    const bz = Math.abs(Math.sin(ry)) * 1.6 + Math.abs(Math.cos(ry)) * 0.45;
+    colliders.push({ minX: x - bx, maxX: x + bx, minY: 0, maxY: 1.25, minZ: z - bz, maxZ: z + bz, mesh: sb });
+  };
+
+  const addFloodlightTower = (x, z) => {
+    const poleMat = new THREE.MeshStandardMaterial({ color: 0x1e242c, metalness: 0.7, roughness: 0.4 });
+    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.22, 11, 8), poleMat);
+    pole.position.set(x, 5.5, z);
+    const lamp = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.45, 0.45), new THREE.MeshBasicMaterial({ color: 0xfff3d6 }));
+    lamp.position.set(x, 10.9, z);
+    const pt = new THREE.PointLight(0xffdca8, 22, 34);
+    pt.position.set(x, 10.2, z);
+    group.add(pole, lamp, pt);
+  };
 
   const { w, d: depth } = meta.size;
   const hw = w / 2;
@@ -179,7 +303,16 @@ export function buildMap(scene, mapId = 'crossroad') {
     addBox(-6.5, 0, 21, 9, 3.6, 1.6, bulkheadMat);
     addBox(6.5, 0, 21, 9, 3.6, 1.6, bulkheadMat);
 
-    // Tactical crates & headglitch cover
+    // Tactical crates, Battlefield Humvees, Jersey barriers, Sandbags & Floodlights!
+    addArmoredHumvee(-14.5, -2.5, 0.32);
+    addArmoredHumvee(14.5, 2.5, Math.PI + 0.32);
+    addJerseyBarrier(-6.2, -5.5, 0.25);
+    addJerseyBarrier(6.2, 5.5, 0.25);
+    addSandbagWall(0, -15.5, 0);
+    addSandbagWall(0, 15.5, 0);
+    addFloodlightTower(-26, -24);
+    addFloodlightTower(26, 24);
+
     addBox(-24, 0, -15, 3.6, 3.4, 8.5, contGR);
     addBox(24, 0, 15, 3.6, 3.4, 8.5, contBL);
     addBox(24, 0, -14, 3.0, 2.0, 3.0, crateMatWood);
@@ -240,6 +373,16 @@ export function buildMap(scene, mapId = 'crossroad') {
     addBox(4.2, 1.7, 0, 1.9, 1.5, 1.9, crateMatWood);
     addBox(-20, 0, -18, 3.2, 2.5, 3.2, crateMatWood);
     addBox(20, 0, 18, 3.2, 2.5, 3.2, crateMatWood);
+
+    // Battlefield Deck Humvees, Jersey Barriers & Industrial Floodlights!
+    addArmoredHumvee(-25, -14, 0.45);
+    addArmoredHumvee(25, 14, Math.PI + 0.45);
+    addJerseyBarrier(-8, -15, 0);
+    addJerseyBarrier(8, 15, 0);
+    addSandbagWall(0, -19, 0);
+    addSandbagWall(0, 19, 0);
+    addFloodlightTower(-31, -22);
+    addFloodlightTower(31, 22);
 
     // Overhead bridge / Global Risk ship superstructure (Image 2 & 3!)
     const bridge = new THREE.Mesh(new THREE.BoxGeometry(w * 0.72, 2.4, 5), bulkheadMat);
@@ -362,6 +505,7 @@ export function buildMap(scene, mapId = 'crossroad') {
     spawnsGR,
     spawnsBL,
     bombsites,
-    waypoints
+    waypoints,
+    dustPoints
   };
 }

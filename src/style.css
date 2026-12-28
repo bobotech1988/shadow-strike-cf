@@ -1318,6 +1318,85 @@ button, input {
   .loadout-bar { grid-template-columns: repeat(2, 1fr); }
 }
 
+/* ===== CALL OF DUTY / BATTLEFIELD COMPASS, DIRECTIONAL DAMAGE & KILLSTREAKS ===== */
+.cod-compass {
+  position: fixed;
+  top: 52px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 280px;
+  height: 22px;
+  overflow: hidden;
+  background: linear-gradient(90deg, transparent, rgba(8, 13, 24, 0.72) 20%, rgba(8, 13, 24, 0.72) 80%, transparent);
+  border-bottom: 1px solid rgba(148, 163, 184, 0.25);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-family: var(--font-display);
+  font-size: 11px;
+  font-weight: 700;
+  color: rgba(241, 245, 249, 0.85);
+  letter-spacing: 2px;
+}
+.cod-compass-tick {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  width: 2px;
+  height: 6px;
+  background: #f59e0b;
+  transform: translateX(-50%);
+}
+.dmg-arc {
+  position: fixed;
+  top: 50%;
+  left: 50%;
+  width: 140px;
+  height: 140px;
+  margin-left: -70px;
+  margin-top: -70px;
+  border-radius: 50%;
+  border-top: 6px solid rgba(239, 68, 68, 0.92);
+  border-left: 6px solid transparent;
+  border-right: 6px solid transparent;
+  border-bottom: 6px solid transparent;
+  filter: drop-shadow(0 0 10px #ef4444);
+  opacity: 0;
+  transition: opacity 0.12s;
+  pointer-events: none;
+}
+.dmg-arc.show { opacity: 1; }
+
+.killstreak-rail {
+  position: fixed;
+  right: 16px;
+  top: 50%;
+  transform: translateY(-50%);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  pointer-events: auto;
+}
+.ks-btn {
+  background: rgba(8, 13, 24, 0.86);
+  border: 1.5px solid #facc15;
+  color: #fde047;
+  padding: 8px 12px;
+  border-radius: 8px;
+  font-family: var(--font-display);
+  font-size: 11px;
+  font-weight: 900;
+  cursor: pointer;
+  box-shadow: 0 0 18px rgba(250, 204, 21, 0.4);
+  animation: ksPulse 1.2s ease-in-out infinite;
+  display: none;
+}
+.ks-btn.show { display: block; }
+@keyframes ksPulse {
+  0%, 100% { box-shadow: 0 0 12px rgba(250, 204, 21, 0.35); }
+  50% { box-shadow: 0 0 26px rgba(239, 68, 68, 0.75); }
+}
+
 /* ===== MOBILE HUD ACTIVE LAYOUT (Zero overlap on phones OR when toggled ON) ===== */
 .hud-layer.mobile-layout .radar-wrap { width: 88px; height: 88px; top: 10px; left: 10px; }
 .hud-layer.mobile-layout .hud-bottom-left {

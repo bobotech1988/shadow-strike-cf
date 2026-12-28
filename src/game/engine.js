@@ -3,6 +3,9 @@
 // TDM 5v5, C4 Search & Destroy, Bio-Ghost Mutation (Zombie)
 // ============================================================
 import * as THREE from 'three';
+import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import {
   GAME_MODES,
   WEAPONS,
@@ -46,6 +49,17 @@ export class GameEngine {
     this.camera.rotation.order = 'YXZ';
     this.scene.add(this.camera);
 
+    // Cinematic COD / Battlefield HDR Bloom Post-Processing Pipeline!
+    this.composer = new EffectComposer(this.renderer);
+    this.composer.addPass(new RenderPass(this.scene, this.camera));
+    this.bloomPass = new UnrealBloomPass(
+      new THREE.Vector2(window.innerWidth, window.innerHeight),
+      0.38, // cinematic HDR bloom intensity
+      0.45, // soft bloom spread
+      0.86  // high threshold so only muzzle flashes, tracers, optics, embers & explosions glow!
+    );
+    this.composer.addPass(this.bloomPass);
+
     this.viewModel = new ViewModelManager(this.camera);
     this.vfx = new VFXManager(this.scene);
     this.raycaster = new THREE.Raycaster();
@@ -57,6 +71,8 @@ export class GameEngine {
       onQuickGrenade: () => this.switchSlot(4),
       onMorph: () => this.toggleWeaponMorph(),
       onElixir: () => this.useAwakeningElixir(),
+      onUav: () => this.activateUav(),
+      onAirstrike: () => this.activateAirstrike(),
       onWheelSlot: (dir) => this.cycleSlot(dir),
       onPointerLockChange: (locked) => {
         if (this.cb.onPointerLockChange) this.cb.onPointerLockChange(locked);
@@ -102,6 +118,17 @@ export class GameEngine {
     this.camRecoilYaw = 0;
     this.targetRecoilPitch = 0;
     this.targetRecoilYaw = 0;
+    this.camShake = 0;
+    this.camRoll = 0;
+    this.slideTimer = 0;
+    this.slideDir = new THREE.Vector3();
+    this.timeSinceHit = 10;
+    this.damageDirAngle = 0;
+    this.damageDirTimer = 0;
+    this.uavReady = false;
+    this.uavActiveTimer = 0;
+    this.airstrikeReady = false;
+    this.crosshairSpread = 0;
 
     // Match Scores & Timers
     this.scoreGR = 0;
@@ -114,6 +141,11 @@ export class GameEngine {
     this.netSyncAccum = 0;
     this.hudAccum = 0;
     this.matchStats = { shotsFired: 0, shotsHit: 0 };
+    this.uavReady = false;
+    this.uavActiveTimer = 0;
+    this.airstrikeReady = false;
+    this.slideTimer = 0;
+    this.camShake = 0;
     this.phantomMorph = false;
     this.elixirCooldown = 0;
     this.supplyBoostTimer = 0;
@@ -137,6 +169,7 @@ export class GameEngine {
       this.camera.aspect = window.innerWidth / window.innerHeight;
       this.camera.updateProjectionMatrix();
       this.renderer.setSize(window.innerWidth, window.innerHeight);
+      if (this.composer) this.composer.setSize(window.innerWidth, window.innerHeight);
     };
     window.addEventListener('resize', this._onResize);
 
@@ -160,6 +193,11 @@ export class GameEngine {
     this.roundNum = 1;
     this.timeLeft = cfg.durationSec || cfg.roundDurationSec || 120;
     this.matchStats = { shotsFired: 0, shotsHit: 0 };
+    this.uavReady = false;
+    this.uavActiveTimer = 0;
+    this.airstrikeReady = false;
+    this.slideTimer = 0;
+    this.camShake = 0;
     this.phantomMorph = false;
     this.elixirCooldown = 0;
     this.supplyBoostTimer = 0;
@@ -365,6 +403,49 @@ export class GameEngine {
         sub: 'Hồi ngay +55 HP & +35 AC Giáp Chiến Đấu!',
         color: '#4ade80'
       });
+    }
+  }
+
+  activateUav() {
+    if (!this.uavReady || !this.localPlayer?.alive) return;
+    this.uavReady = false;
+    this.uavActiveTimer = 16;
+    sound.playUavPing();
+    sound.announce('UAV online! Recon active!');
+    if (this.cb.onBanner) {
+      this.cb.onBanner({
+        title: '📡 UAV TRINH SÁT ĐÃ CẤT CÁNH!',
+        sub: 'Quét toàn bộ vị trí địch trên Radar chiến thuật trong 16 giây!',
+        color: '#38bdf8'
+      });
+    }
+  }
+
+  activateAirstrike() {
+    if (!this.airstrikeReady || !this.localPlayer?.alive) return;
+    this.airstrikeReady = false;
+    sound.playJetFlyby();
+    sound.announce('Precision airstrike inbound!');
+    if (this.cb.onBanner) {
+      this.cb.onBanner({
+        title: '✈ KHÔNG KÍCH PHÁO BINH ĐANG ĐỔ BỘ!',
+        sub: '6 quả tên lửa dội thẳng vào đội hình địch — HÃY CHÚ Ý RUNG CHẤN!',
+        color: '#ef4444'
+      });
+    }
+    // Rain 6 Battlefield-style artillery strikes onto enemy positions!
+    const enemies = [...this.entities.values()].filter((e) => e.alive && this.areEnemies(this.localPlayer.team, e.team));
+    for (let i = 0; i < 6; i++) {
+      setTimeout(() => {
+        if (!this.running || this.matchEnded) return;
+        const target = enemies[i % Math.max(1, enemies.length)];
+        const pos = target && target.alive
+          ? new THREE.Vector3(target.pos.x + (Math.random() - 0.5) * 4, 0.4, target.pos.z + (Math.random() - 0.5) * 4)
+          : new THREE.Vector3((Math.random() - 0.5) * 32, 0.4, (Math.random() - 0.5) * 32);
+        this.vfx.spawnExplosion(pos);
+        this.camShake = Math.min(1.0, this.camShake + 0.55);
+        this._handleExplosion(pos, this.localPlayer, 155, 11.5);
+      }, 650 + i * 360);
     }
   }
 
@@ -1057,6 +1138,15 @@ export class GameEngine {
 
     if (victim.isLocal) {
       this.damageFlash = Math.min(1, this.damageFlash + 0.65);
+      this.timeSinceHit = 0;
+      this.camShake = Math.min(0.65, this.camShake + 0.22);
+      if (attacker && attacker.pos) {
+        const dx = attacker.pos.x - victim.pos.x;
+        const dz = attacker.pos.z - victim.pos.z;
+        const worldAng = Math.atan2(-dx, -dz);
+        this.damageDirAngle = worldAng - victim.yaw;
+        this.damageDirTimer = 1.1;
+      }
     } else {
       victim.updateNameplate(this.localPlayer.team);
     }
@@ -1078,6 +1168,16 @@ export class GameEngine {
       if (isHeadshot) attacker.headshots++;
 
       if (attacker.isLocal) {
+        // COD Killstreaks: 3 Kills -> UAV Recon, 5 Kills -> Artillery Airstrike!
+        if (attacker.streak === 3) {
+          this.uavReady = true;
+          sound.playUavPing();
+        }
+        if (attacker.streak === 5) {
+          this.airstrikeReady = true;
+          sound.playGachaWin();
+        }
+
         const badgeIdx = Math.min(attacker.streak, KILL_STREAK_LABELS.length - 1);
         const badge = isHeadshot
           ? { text: 'HEADSHOT!', sub: attacker.streak >= 2 ? KILL_STREAK_LABELS[badgeIdx].text : 'XUYÊN SỌ HOÀN HẢO!', color: '#facc15' }
@@ -1297,7 +1397,11 @@ export class GameEngine {
       this._update(dt);
     }
 
-    this.renderer.render(this.scene, this.camera);
+    if (this.composer) {
+      this.composer.render();
+    } else {
+      this.renderer.render(this.scene, this.camera);
+    }
   }
 
   _update(dt) {
@@ -1385,11 +1489,25 @@ export class GameEngine {
       }
     }
 
+    // Floating battlefield ash & ember drift + Killstreak/Combat timers
+    if (this.mapData && this.mapData.dustPoints) {
+      this.mapData.dustPoints.rotation.y += dt * 0.025;
+      this.mapData.dustPoints.position.y = Math.sin(performance.now() * 0.0007) * 0.45;
+    }
+    this.uavActiveTimer = Math.max(0, this.uavActiveTimer - dt);
+    this.damageDirTimer = Math.max(0, this.damageDirTimer - dt);
+    this.camShake = Math.max(0, this.camShake - dt * 2.6);
+    this.timeSinceHit += dt;
+    // Battlefield-style Health Auto-Regeneration after 4.2s out of combat!
+    if (p.alive && this.timeSinceHit > 4.2 && p.hp < p.maxHp) {
+      p.hp = Math.min(p.maxHp, p.hp + dt * 16);
+    }
+
     // Update Local Player
     if (p.alive) {
       const ch = progression.getCharacter();
       // Look rotation
-      const adsSens = this.input.ads && w && w.scopeOverlay ? 0.35 : this.input.ads ? 0.72 : 1.0;
+      const adsSens = this.input.ads && w && w.scopeOverlay ? 0.35 : this.input.ads ? 0.68 : 1.0;
       p.yaw -= inp.lookX * adsSens;
       p.pitch = THREE.MathUtils.clamp(p.pitch - inp.lookY * adsSens, -Math.PI / 2 + 0.08, Math.PI / 2 - 0.08);
       this.viewModel.addLookSway(inp.lookX * 120, inp.lookY * 120);
@@ -1410,39 +1528,65 @@ export class GameEngine {
       const isMoving = moveDir.lengthSq() > 0.01;
       if (isMoving) moveDir.normalize();
 
+      // COD Tactical Slide Trigger (Press C while Sprinting!)
+      if (inp.slide && this.slideTimer <= 0 && p.onGround && isMoving) {
+        this.slideTimer = 0.62;
+        this.slideDir.copy(moveDir);
+        sound.playSlide();
+      }
+      const isSliding = this.slideTimer > 0;
+      if (isSliding) this.slideTimer = Math.max(0, this.slideTimer - dt);
+
+      const isSprinting = inp.sprinting && isMoving && !isSliding && !inp.crouching;
       const baseSpeed = (p.team === 'MUTANT' ? 9.4 : p.team === 'HERO' ? 8.4 : 7.3) * (ch.speedBonus || 1.0);
       const wMult = w?.speedMult || 1.0;
-      const speed = baseSpeed * wMult * (inp.crouching ? 0.56 : inp.walking ? 0.62 : this.input.ads ? 0.72 : 1.0);
 
-      p.vel.x = moveDir.x * speed;
-      p.vel.z = moveDir.z * speed;
+      if (isSliding) {
+        const slideSpeed = baseSpeed * 1.48 * (0.55 + this.slideTimer);
+        p.vel.x = this.slideDir.x * slideSpeed;
+        p.vel.z = this.slideDir.z * slideSpeed;
+      } else {
+        const sprintMult = isSprinting ? 1.32 : 1.0;
+        const speed = baseSpeed * wMult * sprintMult * (inp.crouching ? 0.56 : this.input.ads ? 0.72 : 1.0);
+        p.vel.x = moveDir.x * speed;
+        p.vel.z = moveDir.z * speed;
+      }
 
       if (inp.jump && p.onGround) {
         const jBonus = ch.jumpBonus || 1.0;
         p.vel.y = (p.team === 'MUTANT' ? JUMP_SPEED * 1.18 : JUMP_SPEED) * jBonus;
         p.onGround = false;
+        this.slideTimer = 0;
       }
 
       this.moveWithCollision(p, dt);
 
-      if (isMoving && p.onGround && !inp.walking) {
+      if (isMoving && p.onGround && !isSliding) {
         sound.playFootstep(!inp.crouching);
       }
 
-      // Camera positioning & FOV zoom (smooth damped recoil applied cleanly without permanent aim drift!)
-      const targetEye = inp.crouching ? EYE_CROUCH : EYE_STAND;
-      this.eyeHeight = THREE.MathUtils.lerp(this.eyeHeight, targetEye, Math.min(1, dt * 14));
-      this.camera.position.set(p.pos.x, p.pos.y + this.eyeHeight, p.pos.z);
+      // Dynamic Crosshair Spread feedback
+      const targetSpread = isSliding ? 14 : isSprinting ? 18 : this.input.ads ? 0 : isMoving ? 10 : 2;
+      this.crosshairSpread = THREE.MathUtils.lerp(this.crosshairSpread, targetSpread + this.targetRecoilPitch * 220, Math.min(1, dt * 14));
+
+      // Camera positioning, Tactical Slide roll, Explosion shake & Dynamic Sprint FOV!
+      const targetEye = (inp.crouching || isSliding) ? EYE_CROUCH : EYE_STAND;
+      this.eyeHeight = THREE.MathUtils.lerp(this.eyeHeight, targetEye, Math.min(1, dt * 15));
+      const shakeX = this.camShake > 0.01 ? (Math.random() - 0.5) * this.camShake * 0.14 : 0;
+      const shakeY = this.camShake > 0.01 ? (Math.random() - 0.5) * this.camShake * 0.14 : 0;
+      this.camRoll = THREE.MathUtils.lerp(this.camRoll, isSliding ? 0.095 : 0, Math.min(1, dt * 12));
+
+      this.camera.position.set(p.pos.x + shakeX, p.pos.y + this.eyeHeight + shakeY, p.pos.z);
       this.camera.rotation.set(
-        THREE.MathUtils.clamp(p.pitch + this.camRecoilPitch, -Math.PI / 2 + 0.06, Math.PI / 2 - 0.06),
-        p.yaw + this.camRecoilYaw,
-        0
+        THREE.MathUtils.clamp(p.pitch + this.camRecoilPitch + shakeY * 0.35, -Math.PI / 2 + 0.06, Math.PI / 2 - 0.06),
+        p.yaw + this.camRecoilYaw + shakeX * 0.35,
+        this.camRoll
       );
 
       const baseFov = progression.profile.settings.fov || 75;
-      const targetFov = this.input.ads && w ? (w.adsFov || 54) : baseFov;
+      const targetFov = this.input.ads && w ? (w.adsFov || 50) : isSliding ? baseFov + 9 : isSprinting ? baseFov + 6 : baseFov;
       if (Math.abs(this.camera.fov - targetFov) > 0.2) {
-        this.camera.fov = THREE.MathUtils.lerp(this.camera.fov, targetFov, Math.min(1, dt * 16));
+        this.camera.fov = THREE.MathUtils.lerp(this.camera.fov, targetFov, Math.min(1, dt * 14));
         this.camera.updateProjectionMatrix();
       }
 
@@ -1478,13 +1622,15 @@ export class GameEngine {
       // C4 Local Plant / Defuse interaction
       this._updateLocalC4Interaction(dt, inp.interacting);
 
-      // Update 3D weapon viewmodel
+      // Update 3D weapon viewmodel with COD Tactical Sprint & Slide poses!
       const isScoped = Boolean(this.input.ads && w && w.scopeOverlay);
       this.viewModel.update(dt, {
         moving: isMoving && p.onGround,
-        speedRatio: speed / 8,
+        speedRatio: Math.hypot(p.vel.x, p.vel.z) / 8,
         isAds: this.input.ads,
         isScoped,
+        sprinting: isSprinting,
+        sliding: isSliding,
         weapon: w
       });
     } else {
@@ -1574,7 +1720,15 @@ export class GameEngine {
         slots: this.slots,
         reloading: this.reloading,
         isScoped: Boolean(this.input.ads && w && w.scopeOverlay),
+        isAds: Boolean(this.input.ads && w && w.type !== 'melee' && w.type !== 'grenade'),
         damageFlash: this.damageFlash,
+        damageDirAngle: this.damageDirAngle,
+        damageDirActive: this.damageDirTimer > 0,
+        crosshairSpread: this.crosshairSpread,
+        yaw: p.yaw,
+        uavReady: this.uavReady,
+        uavActive: this.uavActiveTimer > 0,
+        airstrikeReady: this.airstrikeReady,
         hitMarker: this.hitMarkerTimer > 0,
         hitMarkerHead: this.hitMarkerHead,
         c4: {

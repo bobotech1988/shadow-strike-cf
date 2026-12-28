@@ -28,7 +28,8 @@ export class InputController {
     this.ads = false;
     this.jumpQueued = false;
     this.crouching = false;
-    this.walking = false;
+    this.sprinting = false;
+    this.slideQueued = false;
     this.interacting = false; // Hold E or C4 button
     this.scoreboardHeld = false;
 
@@ -102,9 +103,14 @@ export class InputController {
       if (e.code === 'KeyG' && this.cb.onQuickGrenade) this.cb.onQuickGrenade();
       if (e.code === 'KeyF' && this.cb.onMorph) this.cb.onMorph();
       if (e.code === 'KeyH' && this.cb.onElixir) this.cb.onElixir();
+      if (e.code === 'KeyZ' && this.cb.onUav) this.cb.onUav();
+      if (e.code === 'KeyX' && this.cb.onAirstrike) this.cb.onAirstrike();
       if (e.code === 'KeyE') this.interacting = true;
-      if (e.code === 'KeyC' || e.code === 'ControlLeft') this.crouching = true;
-      if (e.code === 'ShiftLeft') this.walking = true;
+      if (e.code === 'KeyC' || e.code === 'ControlLeft') {
+        if (this.sprinting && !this.crouching) this.slideQueued = true;
+        this.crouching = true;
+      }
+      if (e.code === 'ShiftLeft') this.sprinting = true;
     };
 
     this._onKeyUp = (e) => {
@@ -116,7 +122,7 @@ export class InputController {
       this.keys.delete(e.code);
       if (e.code === 'KeyE') this.interacting = false;
       if (e.code === 'KeyC' || e.code === 'ControlLeft') this.crouching = false;
-      if (e.code === 'ShiftLeft') this.walking = false;
+      if (e.code === 'ShiftLeft') this.sprinting = false;
     };
 
     this._onMouseMove = (e) => {
@@ -301,6 +307,10 @@ export class InputController {
 
     const jump = this.jumpQueued;
     this.jumpQueued = false;
+    const slide = this.slideQueued;
+    this.slideQueued = false;
+    // Auto-sprint on Mobile when pushing virtual joystick fully forward!
+    const mobileSprint = this.joyVec.y > 0.88 && !this.firing && !this.ads;
 
     return {
       moveX: mx,
@@ -310,8 +320,9 @@ export class InputController {
       firing: this.firing,
       ads: this.ads,
       jump,
+      slide,
       crouching: this.crouching,
-      walking: this.walking,
+      sprinting: (this.sprinting || mobileSprint) && my > 0.25 && !this.ads && !this.firing,
       interacting: this.interacting
     };
   }
