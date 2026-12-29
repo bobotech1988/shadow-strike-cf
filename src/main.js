@@ -61,6 +61,61 @@ function applyLobbyWallpaper(wpId) {
   progression.updateSetting('wallpaper', found.id);
 }
 
+// ============================================================
+// Automatic Mobile Landscape Engine (Works on iPhone Safari,
+// Android Chrome, Zalo/Messenger WebView & Portrait-Locked Phones!)
+// ============================================================
+function isMobileDeviceViewport() {
+  const vv = window.visualViewport;
+  const vw = Math.round(vv ? vv.width : window.innerWidth);
+  const vh = Math.round(vv ? vv.height : window.innerHeight);
+  const isCoarse = window.matchMedia('(pointer: coarse)').matches;
+  const isMobileUA = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent || '');
+  return isMobileUA || isCoarse || Math.min(vw, vh) <= 540;
+}
+
+function syncMobileOrientation() {
+  const vv = window.visualViewport;
+  const vw = Math.round(vv ? vv.width : window.innerWidth);
+  const vh = Math.round(vv ? vv.height : window.innerHeight);
+  const isMobile = isMobileDeviceViewport();
+  const isPortrait = vh > vw;
+
+  document.documentElement.classList.toggle('mobile-ui', isMobile);
+
+  // Auto-switch to Landscape immediately on mobile whenever screen is portrait
+  // (BOTH in Lobby AND while playing!). When OS rotates physically to landscape,
+  // vw >= vh automatically disables CSS rotation for native landscape!
+  const shouldForceLandscape = isMobile && isPortrait;
+  document.documentElement.classList.toggle('force-landscape', shouldForceLandscape);
+
+  if (shouldForceLandscape) {
+    document.documentElement.style.setProperty('--stage-w', `${vh}px`);
+    document.documentElement.style.setProperty('--stage-h', `${vw}px`);
+  } else {
+    document.documentElement.style.setProperty('--stage-w', `${vw}px`);
+    document.documentElement.style.setProperty('--stage-h', `${vh}px`);
+  }
+
+  if (engine) {
+    engine.resize();
+    if (isMobile) {
+      engine.input.isTouchDevice = true;
+      if (progression.profile.settings.mobileControls === 'auto') {
+        engine.input.setMobileMode('auto');
+      }
+    }
+  }
+}
+
+syncMobileOrientation();
+window.addEventListener('resize', syncMobileOrientation);
+window.addEventListener('orientationchange', () => {
+  syncMobileOrientation();
+  setTimeout(syncMobileOrientation, 180);
+});
+window.visualViewport?.addEventListener('resize', syncMobileOrientation);
+
 applyLobbyWallpaper(progression.profile.settings.wallpaper || 'cf');
 
 // Build persistent DOM skeleton
@@ -265,19 +320,10 @@ app.innerHTML = `
 
   <!-- AAA TACTICAL MATCH LOADING SCREEN -->
   <div id="loading-screen" class="loading-screen">
-    <div style="font-family:Orbitron;font-size:26px;font-weight:900;color:#fde047;letter-spacing:2px;">SHADOW STRIKE V6.0</div>
-    <div id="loading-mode-title" style="font-size:14px;color:#38bdf8;font-weight:800;margin-top:6px;">ĐANG TẢI CHIẾN TRƯỜNG 3D...</div>
+    <div style="font-family:Orbitron;font-size:24px;font-weight:900;color:#fde047;letter-spacing:2px;">SHADOW STRIKE V6.4</div>
+    <div id="loading-mode-title" style="font-size:13px;color:#38bdf8;font-weight:800;margin-top:6px;">ĐANG TẢI CHIẾN TRƯỜNG 3D...</div>
     <div class="loading-bar-wrap"><div id="loading-bar-fill" class="loading-bar-fill"></div></div>
-    <div id="loading-tip" style="font-size:12.5px;color:#cbd5e1;max-width:460px;">Mẹo: Giữ Shift để chạy nước rút Tactical Sprint, bấm C để trượt Slide né đạn, bấm F để biến hình súng VVIP!</div>
-  </div>
-  <div id="rotate-overlay" class="rotate-overlay portrait-guard">
-    <div class="rotate-icon">📱</div>
-    <div style="font-family:Orbitron;font-size:19px;font-weight:900;color:#fde047;">XOAY NGANG ĐIỆN THOẠI</div>
-    <p style="font-size:13px;color:#cbd5e1;max-width:300px;">
-      Bấm nút bên dưới để tự động khóa xoay ngang toàn màn hình (Landscape) cho góc nhìn FPS chuẩn nhất!
-    </p>
-    <button id="btn-force-landscape" class="btn-primary" style="width:240px;">🔄 XOAY NGANG TỰ ĐỘNG</button>
-    <button id="btn-skip-rotate" class="btn-ghost" style="font-size:12px;">Bỏ qua & bắn màn hình dọc</button>
+    <div id="loading-tip" style="font-size:12px;color:#cbd5e1;max-width:460px;">Mẹo: Chạm nửa trái để di chuyển & chạy nhanh, giữ nút BẮN bên phải và rê ngón tay để ghìm tâm cực mượt!</div>
   </div>
 `;
 
@@ -484,38 +530,78 @@ function initCore() {
     try {
       const el = document.documentElement;
       if (!document.fullscreenElement) {
-        if (el.requestFullscreen) await el.requestFullscreen();
+        if (el.requestFullscreen) await el.requestFullscreen({ navigationUI: 'hide' });
         else if (el.webkitRequestFullscreen) await el.webkitRequestFullscreen();
       }
     } catch {
-      // iOS Safari may restrict fullscreen
+      // iOS Safari / WebView restricts fullscreen — CSS Auto-Landscape handles it seamlessly!
     }
     try {
       if (screen.orientation && screen.orientation.lock) {
         await screen.orientation.lock('landscape');
       }
     } catch {
-      // Handled gracefully by rotate overlay
+      // CSS Auto-Landscape stage guarantees landscape view even without hardware lock!
     }
+    syncMobileOrientation();
   };
 
-  document.getElementById('btn-force-landscape')?.addEventListener('click', async () => {
-    await tryLockLandscape();
-    setTimeout(() => {
-      if (window.innerWidth < window.innerHeight) {
-        showToast('Hãy bật Tự Động Xoay trên điện thoại rồi xoay ngang máy!');
-      }
-    }, 350);
-  });
-  document.getElementById('btn-skip-rotate')?.addEventListener('click', () => {
-    document.body.classList.add('allow-portrait');
-  });
+  // On Mobile: gently request hardware fullscreen + landscape lock on first user tap
+  // (CSS Auto-Landscape is already active immediately on load!)
+  if (isMobileDeviceViewport()) {
+    const onFirstMobileTap = () => {
+      tryLockLandscape();
+    };
+    window.addEventListener('pointerdown', onFirstMobileTap, { once: true, passive: true });
+  }
 
-  // Expose helper for launchMatch
+  // Expose helper for launchMatch & fullscreen button
   window.__cfTryLockLandscape = tryLockLandscape;
   window.__cfSetLobbyBgVisible = (vis) => {
     if (lobbyBgEl) lobbyBgEl.style.display = vis ? 'block' : 'none';
   };
+
+  // Smooth touch-scroll inside Lobby & Modals when CSS Auto-Landscape (90deg) is active
+  (() => {
+    let dragEl = null;
+    let dragAxis = 'y';
+    let startPt = null;
+    let lastPt = null;
+    let dragging = false;
+    const toStage = (cx, cy) => {
+      const vw = window.visualViewport ? window.visualViewport.width : window.innerWidth;
+      return { x: cy, y: vw - cx };
+    };
+    app.addEventListener('pointerdown', (e) => {
+      if (!document.documentElement.classList.contains('force-landscape')) return;
+      if (state.screen === 'game' && !els.pauseModal.classList.contains('open') && !els.mvpModal.classList.contains('open')) return;
+      if (e.target.closest('input, select, textarea')) return;
+      const hScroll = e.target.closest('.nav-tabs');
+      const vScroll = e.target.closest('.modal-card') || e.target.closest('.lobby-shell');
+      if (!hScroll && !vScroll) return;
+      dragEl = hScroll || vScroll;
+      dragAxis = hScroll ? 'x' : 'y';
+      startPt = toStage(e.clientX, e.clientY);
+      lastPt = startPt;
+      dragging = false;
+    }, { passive: true });
+    app.addEventListener('pointermove', (e) => {
+      if (!dragEl || !lastPt) return;
+      const pt = toStage(e.clientX, e.clientY);
+      const dx = pt.x - lastPt.x;
+      const dy = pt.y - lastPt.y;
+      if (!dragging) {
+        if (Math.hypot(pt.x - startPt.x, pt.y - startPt.y) < 9) return;
+        dragging = true;
+      }
+      if (dragAxis === 'x') dragEl.scrollLeft -= dx;
+      else dragEl.scrollTop -= dy;
+      lastPt = pt;
+    }, { passive: true });
+    const endDrag = () => { dragEl = null; lastPt = null; dragging = false; };
+    app.addEventListener('pointerup', endDrag, { passive: true });
+    app.addEventListener('pointercancel', endDrag, { passive: true });
+  })();
 
   // Pause & MVP buttons
   document.getElementById('btn-resume').addEventListener('click', () => {
@@ -537,6 +623,7 @@ function initCore() {
     engine.input.setMobileMode(mode);
     els.mobileHud.classList.toggle('active', engine.input.mobileMode);
     els.hud.classList.toggle('mobile-layout', engine.input.mobileMode);
+    syncMobileOrientation();
   });
 
   document.getElementById('btn-rematch').addEventListener('click', () => {
@@ -632,7 +719,8 @@ function launchMatch(room = null) {
   sound.init();
   if (state.musicOn) sound.toggleLobbyMusic(false);
   document.body.classList.add('in-match');
-  if (engine.input.isTouchDevice && window.__cfTryLockLandscape) {
+  syncMobileOrientation();
+  if ((engine.input.isTouchDevice || isMobileDeviceViewport()) && window.__cfTryLockLandscape) {
     window.__cfTryLockLandscape();
   }
 
@@ -672,6 +760,7 @@ function launchMatch(room = null) {
 
     els.mobileHud.classList.toggle('active', engine.input.mobileMode);
     els.hud.classList.toggle('mobile-layout', engine.input.mobileMode);
+    syncMobileOrientation();
 
     if (room) {
       els.roomBtn.style.display = 'inline-block';
@@ -703,9 +792,7 @@ function leaveMatchToLobby() {
   els.mobileHud.classList.remove('active');
   els.lobby.style.display = 'flex';
   if (window.__cfSetLobbyBgVisible) window.__cfSetLobbyBgVisible(true);
-  if (screen.orientation && screen.orientation.unlock) {
-    try { screen.orientation.unlock(); } catch { /* ignore */ }
-  }
+  syncMobileOrientation();
   if (network && network.connected) network.requestRooms();
   renderLobby();
 }
@@ -1055,15 +1142,16 @@ function renderLobby() {
       </nav>
 
       <div class="profile-pill">
-        <button id="btn-wallpaper-cycle" class="music-btn" title="Đổi hình nền Sảnh">🖼 Đổi Nền</button>
-        <button id="btn-music-toggle" class="music-btn ${state.musicOn ? 'on' : ''}">${state.musicOn ? '🎵 Nhạc: BẬT' : '🔇 Nhạc'}</button>
-        <span class="rank-badge">${rank.current.icon} ${rank.current.name}</span>
-        <div>
+        <button id="btn-fullscreen-landscape" class="music-btn" title="Toàn màn hình & Xoay ngang">⛶</button>
+        <button id="btn-wallpaper-cycle" class="music-btn" title="Đổi hình nền Sảnh">🖼 <span class="hide-mob">Đổi Nền</span></button>
+        <button id="btn-music-toggle" class="music-btn ${state.musicOn ? 'on' : ''}">${state.musicOn ? '🎵' : '🔇'}<span class="hide-mob"> ${state.musicOn ? 'Nhạc' : 'Tắt'}</span></button>
+        <span class="rank-badge">${rank.current.icon} <span class="hide-mob">${rank.current.name}</span></span>
+        <div class="profile-user-meta">
           <div style="font-weight:800;font-size:13px;">${p.nickname}</div>
           <div style="font-size:11px;color:#94a3b8;">K/D: ${kd} • HS: ${p.headshots}</div>
         </div>
         <div class="gp-pill">${p.gp.toLocaleString()} GP</div>
-        <div style="font-size:11px;color:#cbd5e1;border-left:1px solid var(--border);padding-left:10px;">
+        <div class="profile-net-meta" style="font-size:11px;color:#cbd5e1;border-left:1px solid var(--border);padding-left:10px;">
           <span class="online-dot ${state.onlineConnected ? '' : 'offline'}"></span>
           <span id="net-ping-label">${state.onlineConnected ? `${network?.modeLabel || 'Online'} • ${state.onlineCount} người • ${state.ping || 18}ms` : 'Đang kết nối...'}</span>
         </div>
@@ -1083,6 +1171,12 @@ function renderLobby() {
   if (state.tab !== 'shop' && !(state.tab === 'armory' && state.armorySubTab === 'weapons')) {
     weaponPreview3D.stop();
   }
+
+  document.getElementById('btn-fullscreen-landscape')?.addEventListener('click', () => {
+    sound.playUIClick();
+    if (window.__cfTryLockLandscape) window.__cfTryLockLandscape();
+    showToast('🔄 Đã bật chế độ Màn Hình Ngang Toàn Màn Hình!');
+  });
 
   document.getElementById('btn-wallpaper-cycle')?.addEventListener('click', () => {
     sound.playUIClick();

@@ -12,9 +12,10 @@ export class InputController {
     this.cb = callbacks;
 
     const isCoarse = window.matchMedia('(pointer: coarse)').matches;
-    const isSmallScreen = Math.min(window.innerWidth, window.innerHeight) <= 920;
+    const shortSide = Math.min(window.innerWidth, window.innerHeight);
+    const isSmallScreen = shortSide <= 920;
     const isMobileUA = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent || '');
-    this.isTouchDevice = isMobileUA || (isCoarse && isSmallScreen);
+    this.isTouchDevice = isMobileUA || (isCoarse && isSmallScreen) || shortSide <= 540;
 
     this.mobileMode = this.isTouchDevice;
     this.sensitivity = 1.0;
@@ -220,6 +221,19 @@ export class InputController {
     document.addEventListener('pointerlockchange', this._onPointerLockChange);
   }
 
+  _isForceLandscape() {
+    return document.documentElement.classList.contains('force-landscape');
+  }
+
+  _toStagePoint(clientX, clientY) {
+    if (this._isForceLandscape()) {
+      // #app is rotated 90deg CW around (0,0) and translated right by window.innerWidth
+      const vw = window.visualViewport ? window.visualViewport.width : window.innerWidth;
+      return { x: clientY, y: vw - clientX };
+    }
+    return { x: clientX, y: clientY };
+  }
+
   _applyTouchLookDelta(dx, dy) {
     // Smooth COD Mobile acceleration curve: micro-aim accurate, fast 180° swipe effortless
     const accelX = 0.0042 + Math.min(0.0034, Math.abs(dx) * 0.0001);
@@ -229,6 +243,7 @@ export class InputController {
   }
 
   // Bind Bulletproof Pointer-Captured Mobile Zones (Floating Joystick + Look Pad + Fire-Drag)
+  // Fully remaps pointer coordinates in CSS Auto-Landscape mode!
   bindTouchZones({ moveArea, joyRing, joyKnob, lookZone, fireBtn }) {
     this._joyRing = joyRing;
     this._joyKnob = joyKnob;
@@ -243,24 +258,28 @@ export class InputController {
         try { moveArea.setPointerCapture(e.pointerId); } catch { /* ignore */ }
         this.joyPointerId = e.pointerId;
 
-        // Place joystick ring centered right where the player's thumb landed (clamped safely on screen)
-        const areaRect = moveArea.getBoundingClientRect();
-        const ringHalf = (joyRing.offsetWidth || 116) / 2;
-        const cx = Math.max(areaRect.left + ringHalf + 8, Math.min(areaRect.right - ringHalf - 8, e.clientX));
-        const cy = Math.max(areaRect.top + ringHalf + 8, Math.min(areaRect.bottom - ringHalf - 8, e.clientY));
+        const pt = this._toStagePoint(e.clientX, e.clientY);
+        const areaLeft = moveArea.offsetLeft;
+        const areaTop = moveArea.offsetTop;
+        const areaW = moveArea.offsetWidth || 300;
+        const areaH = moveArea.offsetHeight || 260;
+        const ringHalf = (joyRing.offsetWidth || 112) / 2;
+        const cx = Math.max(areaLeft + ringHalf + 6, Math.min(areaLeft + areaW - ringHalf - 6, pt.x));
+        const cy = Math.max(areaTop + ringHalf + 6, Math.min(areaTop + areaH - ringHalf - 6, pt.y));
 
         this.joyOrigin = { x: cx, y: cy };
-        joyRing.style.left = `${cx - areaRect.left - ringHalf}px`;
-        joyRing.style.top = `${cy - areaRect.top - ringHalf}px`;
+        joyRing.style.left = `${cx - areaLeft - ringHalf}px`;
+        joyRing.style.top = `${cy - areaTop - ringHalf}px`;
         joyRing.style.bottom = 'auto';
         joyRing.classList.add('active');
-        this._updateJoy(e.clientX, e.clientY, maxR, joyKnob, joyRing);
+        this._updateJoy(pt.x, pt.y, maxR, joyKnob, joyRing);
       }, { passive: false });
 
       moveArea.addEventListener('pointermove', (e) => {
         if (!this.enabled || e.pointerId !== this.joyPointerId) return;
         e.preventDefault();
-        this._updateJoy(e.clientX, e.clientY, maxR, joyKnob, joyRing);
+        const pt = this._toStagePoint(e.clientX, e.clientY);
+        this._updateJoy(pt.x, pt.y, maxR, joyKnob, joyRing);
       }, { passive: false });
 
       const releaseJoy = (e) => {
@@ -288,16 +307,15 @@ export class InputController {
         e.preventDefault();
         try { lookZone.setPointerCapture(e.pointerId); } catch { /* ignore */ }
         this.lookPointerId = e.pointerId;
-        this.lookLast = { x: e.clientX, y: e.clientY };
+        this.lookLast = this._toStagePoint(e.clientX, e.clientY);
       }, { passive: false });
 
       lookZone.addEventListener('pointermove', (e) => {
         if (!this.enabled || e.pointerId !== this.lookPointerId) return;
         e.preventDefault();
-        const dx = e.clientX - this.lookLast.x;
-        const dy = e.clientY - this.lookLast.y;
-        this._applyTouchLookDelta(dx, dy);
-        this.lookLast = { x: e.clientX, y: e.clientY };
+        const pt = this._toStagePoint(e.clientX, e.clientY);
+        this._applyTouchLookDelta(pt.x - this.lookLast.x, pt.y - this.lookLast.y);
+        this.lookLast = pt;
       }, { passive: false });
 
       const releaseLook = (e) => {
@@ -318,7 +336,7 @@ export class InputController {
         e.stopPropagation();
         try { fireBtn.setPointerCapture(e.pointerId); } catch { /* ignore */ }
         this.firePointerId = e.pointerId;
-        this.fireLast = { x: e.clientX, y: e.clientY };
+        this.fireLast = this._toStagePoint(e.clientX, e.clientY);
         this.firing = true;
         fireBtn.classList.add('pressed');
       }, { passive: false });
@@ -326,10 +344,9 @@ export class InputController {
       fireBtn.addEventListener('pointermove', (e) => {
         if (!this.enabled || e.pointerId !== this.firePointerId) return;
         e.preventDefault();
-        const dx = e.clientX - this.fireLast.x;
-        const dy = e.clientY - this.fireLast.y;
-        this._applyTouchLookDelta(dx, dy);
-        this.fireLast = { x: e.clientX, y: e.clientY };
+        const pt = this._toStagePoint(e.clientX, e.clientY);
+        this._applyTouchLookDelta(pt.x - this.fireLast.x, pt.y - this.fireLast.y);
+        this.fireLast = pt;
       }, { passive: false });
 
       const releaseFire = (e) => {

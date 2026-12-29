@@ -33,9 +33,10 @@ export class GameEngine {
     this.cb = callbacks;
 
     // Renderer (capped DPR at 1.5 for locked silky-smooth 60+ FPS during heavy sprays!)
+    const initSize = this._getViewportSize();
     this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
-    this.renderer.setSize(window.innerWidth, window.innerHeight);
+    this.renderer.setSize(initSize.width, initSize.height);
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -45,7 +46,7 @@ export class GameEngine {
     // Scene & Camera + Realistic PMREM Environment Reflection Map!
     this.scene = new THREE.Scene();
     this.scene.environment = createRealisticEnvMap(this.renderer);
-    this.camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.08, 320);
+    this.camera = new THREE.PerspectiveCamera(75, initSize.width / initSize.height, 0.08, 320);
     this.camera.rotation.order = 'YXZ';
     this.scene.add(this.camera);
 
@@ -53,7 +54,7 @@ export class GameEngine {
     this.composer = new EffectComposer(this.renderer);
     this.composer.addPass(new RenderPass(this.scene, this.camera));
     this.bloomPass = new UnrealBloomPass(
-      new THREE.Vector2(window.innerWidth, window.innerHeight),
+      new THREE.Vector2(initSize.width, initSize.height),
       0.38, // cinematic HDR bloom intensity
       0.45, // soft bloom spread
       0.86  // high threshold so only muzzle flashes, tracers, optics, embers & explosions glow!
@@ -169,16 +170,30 @@ export class GameEngine {
       actionType: null // 'plant' | 'defuse'
     };
 
-    this._onResize = () => {
-      this.camera.aspect = window.innerWidth / window.innerHeight;
-      this.camera.updateProjectionMatrix();
-      this.renderer.setSize(window.innerWidth, window.innerHeight);
-      if (this.composer) this.composer.setSize(window.innerWidth, window.innerHeight);
-    };
+    this._onResize = () => this.resize();
     window.addEventListener('resize', this._onResize);
 
     this._lastTime = performance.now();
     this._rafId = null;
+  }
+
+  _getViewportSize() {
+    const cw = this.container?.clientWidth || 0;
+    const ch = this.container?.clientHeight || 0;
+    if (cw > 0 && ch > 0) return { width: cw, height: ch };
+    const ww = window.innerWidth || 1280;
+    const wh = window.innerHeight || 720;
+    const forceLandscape = document.documentElement.classList.contains('force-landscape');
+    return forceLandscape && wh > ww ? { width: wh, height: ww } : { width: ww, height: wh };
+  }
+
+  resize() {
+    const { width, height } = this._getViewportSize();
+    if (width <= 0 || height <= 0) return;
+    this.camera.aspect = width / height;
+    this.camera.updateProjectionMatrix();
+    this.renderer.setSize(width, height);
+    if (this.composer) this.composer.setSize(width, height);
   }
 
   applyGraphicsQuality(level = 'high') {
@@ -195,8 +210,7 @@ export class GameEngine {
       this.renderer.shadowMap.enabled = true;
       this.useBloom = true;
     }
-    this.renderer.setSize(window.innerWidth, window.innerHeight);
-    if (this.composer) this.composer.setSize(window.innerWidth, window.innerHeight);
+    this.resize();
   }
 
   startMatch({ mode = 'tdm', mapId = 'crossroad', team = 'GR', botsEnabled = true, network = null, remotePlayers = [] }) {
