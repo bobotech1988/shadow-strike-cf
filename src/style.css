@@ -1621,8 +1621,17 @@ body.in-match .rotate-overlay.portrait-guard {
 .hud-layer.mobile-layout .slot-strip { margin-top: 3px; gap: 3px; }
 .hud-layer.mobile-layout .slot-chip { font-size: 9px; padding: 2px 5px; }
 .hud-layer.mobile-layout .skill-bar { display: none; }
-.hud-layer.mobile-layout .killfeed { top: 78px; right: 8px; max-width: 195px; }
-.hud-layer.mobile-layout .kf-row { font-size: 10px; padding: 2px 6px; }
+.hud-layer.mobile-layout .killfeed { top: 76px; right: 8px; max-width: 245px; max-height: 46px; overflow: hidden; gap: 3px; }
+.hud-layer.mobile-layout .kf-row { font-size: 9.5px; padding: 2px 6px; white-space: nowrap; }
+.hud-layer.mobile-layout .killstreak-rail {
+  right: auto;
+  left: 88px;
+  top: 104px;
+  transform: none;
+  flex-direction: row;
+  gap: 6px;
+}
+.hud-layer.mobile-layout .ks-btn { padding: 4px 8px; font-size: 9.5px; }
 .hud-layer.mobile-layout .chat-box { display: none; }
 .hud-layer.mobile-layout .killmark-row { bottom: 8px; }
 .hud-layer.mobile-layout .km-orb { width: 28px; height: 28px; font-size: 13px; }
