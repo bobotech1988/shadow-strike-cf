@@ -320,6 +320,7 @@ app.innerHTML = `
 
   <!-- AAA TACTICAL MATCH LOADING SCREEN -->
   <div id="loading-screen" class="loading-screen">
+    <img src="./assets/game-avatar-192.png" alt="Shadow Strike Avatar" class="loading-avatar" />
     <div style="font-family:Orbitron;font-size:24px;font-weight:900;color:#fde047;letter-spacing:2px;">SHADOW STRIKE V6.4</div>
     <div id="loading-mode-title" style="font-size:13px;color:#38bdf8;font-weight:800;margin-top:6px;">ĐANG TẢI CHIẾN TRƯỜNG 3D...</div>
     <div class="loading-bar-wrap"><div id="loading-bar-fill" class="loading-bar-fill"></div></div>
@@ -1125,7 +1126,7 @@ function renderLobby() {
   els.lobby.innerHTML = `
     <header class="topbar">
       <div class="brand">
-        <div class="brand-logo">CF</div>
+        <div class="brand-logo"><img src="./assets/game-avatar-192.png" alt="Shadow Strike CF" /></div>
         <div>
           <div class="brand-title">SHADOW STRIKE</div>
           <div class="brand-sub">ĐỘT KÍCH ONLINE • PC & MOBILE</div>
