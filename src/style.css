@@ -1,7 +1,7 @@
 :root {
   --bg-dark: #070b14;
-  --bg-panel: rgba(13, 20, 35, 0.88);
-  --bg-card: rgba(20, 30, 50, 0.78);
+  --bg-panel: rgba(10, 16, 30, 0.66);
+  --bg-card: rgba(14, 22, 40, 0.64);
   --border: rgba(148, 163, 184, 0.22);
   --accent-gold: #f59e0b;
   --accent-cyan: #38bdf8;
@@ -24,12 +24,13 @@
 
 html, body, #app {
   width: 100%;
-  height: 100%;
+  height: 100dvh;
   overflow: hidden;
   background: var(--bg-dark);
   color: var(--text-main);
   font-family: var(--font-ui);
   touch-action: none;
+  overscroll-behavior: none;
 }
 
 button, input {
@@ -49,16 +50,34 @@ button, input {
 }
 
 /* ===== LOBBY SHELL ===== */
+/* Fixed full-bleed wallpaper layer (locked & crisp on PC, iOS Safari & Android Chrome!) */
+.lobby-bg-fixed {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 100vw;
+  height: 100dvh;
+  z-index: 18;
+  background-image:
+    linear-gradient(180deg, rgba(6, 10, 20, 0.25) 0%, rgba(8, 13, 25, 0.38) 55%, rgba(6, 9, 18, 0.68) 100%),
+    var(--lobby-bg, none);
+  background-position: center top;
+  background-size: cover;
+  background-repeat: no-repeat;
+  transform: translateZ(0);
+  will-change: transform;
+  pointer-events: none;
+}
+
 .lobby-shell {
   position: fixed;
   inset: 0;
   z-index: 20;
   display: flex;
   flex-direction: column;
-  background:
-    linear-gradient(180deg, rgba(6, 10, 20, 0.72) 0%, rgba(8, 13, 25, 0.84) 55%, rgba(6, 9, 18, 0.94) 100%),
-    var(--lobby-bg, none) center center / cover no-repeat fixed;
+  background: transparent;
   overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
   touch-action: pan-y;
 }
 
@@ -1428,24 +1447,38 @@ button, input {
   background: linear-gradient(90deg, #38bdf8, #f59e0b, #ef4444);
   transition: width 0.18s ease-out;
 }
-.rotate-hint {
+/* Full-screen Mobile Auto-Landscape Lock Guard (shown only on portrait phones during gameplay) */
+.rotate-overlay {
   display: none;
   position: fixed;
-  bottom: 8px;
-  left: 50%;
-  transform: translateX(-50%);
-  z-index: 40;
-  background: rgba(15, 23, 42, 0.92);
-  border: 1px solid #f59e0b;
-  color: #fde68a;
-  padding: 5px 12px;
-  border-radius: 20px;
-  font-size: 11px;
-  font-weight: 700;
+  inset: 0;
+  z-index: 55;
+  background: rgba(6, 10, 20, 0.94);
+  backdrop-filter: blur(10px);
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 24px;
+  gap: 14px;
   pointer-events: auto;
 }
-@media (max-width: 640px) and (orientation: portrait) {
-  .rotate-hint { display: block; }
+.rotate-icon {
+  font-size: 56px;
+  animation: rotatePhone 1.8s ease-in-out infinite;
+}
+@keyframes rotatePhone {
+  0%, 20% { transform: rotate(0deg); }
+  55%, 80% { transform: rotate(-90deg); }
+  100% { transform: rotate(0deg); }
+}
+body.in-match .rotate-overlay.portrait-guard {
+  display: none;
+}
+@media (max-width: 760px) and (orientation: portrait) {
+  body.in-match:not(.allow-portrait) .rotate-overlay.portrait-guard {
+    display: flex;
+  }
   .hud-banner { top: 170px; padding: 8px 16px; }
   .hud-banner h2 { font-size: 14px; }
 }

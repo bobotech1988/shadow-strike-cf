@@ -1,0 +1,9 @@
+{
+  "name": "SHADOW STRIKE: ĐỘT KÍCH ONLINE",
+  "short_name": "Shadow Strike CF",
+  "start_url": "./",
+  "display": "fullscreen",
+  "orientation": "landscape",
+  "background_color": "#070b14",
+  "theme_color": "#0a0d14"
+}

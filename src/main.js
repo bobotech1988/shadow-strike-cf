@@ -47,15 +47,26 @@ let bannerTimer = null;
 let medalTimer = null;
 let toastTimer = null;
 
-// Set absolute base-aware lobby background URL (works cleanly in CSS custom properties on subpath!)
-document.documentElement.style.setProperty(
-  '--lobby-bg',
-  `url('${new URL('assets/lobby-bg.jpg', document.baseURI).href}')`
-);
+// 3 Fixed HD Lobby Wallpapers (switchable 1-click right from Topbar!)
+const WALLPAPERS = [
+  { id: 'cf', label: 'CrossFire Squad', file: 'assets/lobby-bg-cf.jpg' },
+  { id: 'tactical', label: 'Biệt Đội 4K', file: 'assets/lobby-bg.jpg' },
+  { id: 'zombie', label: 'Zombie Tối Thượng', file: 'assets/lobby-bg-zombie.jpg' }
+];
+
+function applyLobbyWallpaper(wpId) {
+  const found = WALLPAPERS.find((w) => w.id === wpId) || WALLPAPERS[0];
+  const absUrl = new URL(found.file, document.baseURI).href + '?v=61';
+  document.documentElement.style.setProperty('--lobby-bg', `url('${absUrl}')`);
+  progression.updateSetting('wallpaper', found.id);
+}
+
+applyLobbyWallpaper(progression.profile.settings.wallpaper || 'cf');
 
 // Build persistent DOM skeleton
 app.innerHTML = `
   <div id="game-viewport"></div>
+  <div id="lobby-bg-fixed" class="lobby-bg-fixed"></div>
 
   <div id="lobby-root" class="lobby-shell"></div>
 
@@ -251,7 +262,15 @@ app.innerHTML = `
     <div class="loading-bar-wrap"><div id="loading-bar-fill" class="loading-bar-fill"></div></div>
     <div id="loading-tip" style="font-size:12.5px;color:#cbd5e1;max-width:460px;">Mẹo: Giữ Shift để chạy nước rút Tactical Sprint, bấm C để trượt Slide né đạn, bấm F để biến hình súng VVIP!</div>
   </div>
-  <div id="rotate-hint" class="rotate-hint">📱 Xoay ngang điện thoại (Landscape) để bắn mượt nhất!</div>
+  <div id="rotate-overlay" class="rotate-overlay portrait-guard">
+    <div class="rotate-icon">📱</div>
+    <div style="font-family:Orbitron;font-size:19px;font-weight:900;color:#fde047;">XOAY NGANG ĐIỆN THOẠI</div>
+    <p style="font-size:13px;color:#cbd5e1;max-width:300px;">
+      Bấm nút bên dưới để tự động khóa xoay ngang toàn màn hình (Landscape) cho góc nhìn FPS chuẩn nhất!
+    </p>
+    <button id="btn-force-landscape" class="btn-primary" style="width:240px;">🔄 XOAY NGANG TỰ ĐỘNG</button>
+    <button id="btn-skip-rotate" class="btn-ghost" style="font-size:12px;">Bỏ qua & bắn màn hình dọc</button>
+  </div>
 `;
 
 // Cached HUD refs
@@ -420,6 +439,44 @@ function initCore() {
     }
   });
 
+  const lobbyBgEl = document.getElementById('lobby-bg-fixed');
+  const tryLockLandscape = async () => {
+    try {
+      const el = document.documentElement;
+      if (!document.fullscreenElement) {
+        if (el.requestFullscreen) await el.requestFullscreen();
+        else if (el.webkitRequestFullscreen) await el.webkitRequestFullscreen();
+      }
+    } catch {
+      // iOS Safari may restrict fullscreen
+    }
+    try {
+      if (screen.orientation && screen.orientation.lock) {
+        await screen.orientation.lock('landscape');
+      }
+    } catch {
+      // Handled gracefully by rotate overlay
+    }
+  };
+
+  document.getElementById('btn-force-landscape')?.addEventListener('click', async () => {
+    await tryLockLandscape();
+    setTimeout(() => {
+      if (window.innerWidth < window.innerHeight) {
+        showToast('Hãy bật Tự Động Xoay trên điện thoại rồi xoay ngang máy!');
+      }
+    }, 350);
+  });
+  document.getElementById('btn-skip-rotate')?.addEventListener('click', () => {
+    document.body.classList.add('allow-portrait');
+  });
+
+  // Expose helper for launchMatch
+  window.__cfTryLockLandscape = tryLockLandscape;
+  window.__cfSetLobbyBgVisible = (vis) => {
+    if (lobbyBgEl) lobbyBgEl.style.display = vis ? 'block' : 'none';
+  };
+
   // Pause & MVP buttons
   document.getElementById('btn-resume').addEventListener('click', () => {
     closePauseMenu();
@@ -534,6 +591,10 @@ function launchMatch(room = null) {
   weaponPreview3D.stop();
   sound.init();
   if (state.musicOn) sound.toggleLobbyMusic(false);
+  document.body.classList.add('in-match');
+  if (engine.input.isTouchDevice && window.__cfTryLockLandscape) {
+    window.__cfTryLockLandscape();
+  }
 
   const mode = room ? room.mode : state.selectedMode;
   const mapId = room ? room.mapId : state.selectedMap;
@@ -555,6 +616,7 @@ function launchMatch(room = null) {
     els.chatLog.innerHTML = '';
 
     els.lobby.style.display = 'none';
+    if (window.__cfSetLobbyBgVisible) window.__cfSetLobbyBgVisible(false);
     els.hud.style.display = 'block';
     els.pauseModal.classList.remove('open');
     els.mvpModal.classList.remove('open');
@@ -596,9 +658,14 @@ function leaveMatchToLobby() {
   state.activeRoom = null;
   engine.stopMatch();
   state.screen = 'lobby';
+  document.body.classList.remove('in-match');
   els.hud.style.display = 'none';
   els.mobileHud.classList.remove('active');
   els.lobby.style.display = 'flex';
+  if (window.__cfSetLobbyBgVisible) window.__cfSetLobbyBgVisible(true);
+  if (screen.orientation && screen.orientation.unlock) {
+    try { screen.orientation.unlock(); } catch { /* ignore */ }
+  }
   if (network && network.connected) network.requestRooms();
   renderLobby();
 }
@@ -944,6 +1011,7 @@ function renderLobby() {
       </nav>
 
       <div class="profile-pill">
+        <button id="btn-wallpaper-cycle" class="music-btn" title="Đổi hình nền Sảnh">🖼 Đổi Nền</button>
         <button id="btn-music-toggle" class="music-btn ${state.musicOn ? 'on' : ''}">${state.musicOn ? '🎵 Nhạc: BẬT' : '🔇 Nhạc'}</button>
         <span class="rank-badge">${rank.current.icon} ${rank.current.name}</span>
         <div>
@@ -971,6 +1039,15 @@ function renderLobby() {
   if (state.tab !== 'shop' && !(state.tab === 'armory' && state.armorySubTab === 'weapons')) {
     weaponPreview3D.stop();
   }
+
+  document.getElementById('btn-wallpaper-cycle')?.addEventListener('click', () => {
+    sound.playUIClick();
+    const cur = progression.profile.settings.wallpaper || 'cf';
+    const idx = WALLPAPERS.findIndex((w) => w.id === cur);
+    const next = WALLPAPERS[(idx + 1) % WALLPAPERS.length];
+    applyLobbyWallpaper(next.id);
+    showToast(`🖼 Đã đổi hình nền: ${next.label}`);
+  });
 
   document.getElementById('btn-music-toggle')?.addEventListener('click', () => {
     state.musicOn = !state.musicOn;
