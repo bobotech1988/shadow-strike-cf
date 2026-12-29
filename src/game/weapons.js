@@ -412,19 +412,28 @@ export class ViewModelManager {
       arm.position.set(-0.11, -0.13, -0.15);
       arm.rotation.set(0.32, 0.42, -0.48);
 
-      // Bare muscular forearm for BL (Image 1 & 2) or tactical sleeve for GR (Image 3 & 4)!
+      // High-poly contoured forearm (CapsuleGeometry) + sculpted fingers gripping handguard!
       const forearm = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.042, 0.056, 0.36, 10),
+        new THREE.CapsuleGeometry(0.046, 0.28, 8, 14),
         isBL ? skinMat : sleeveMat
       );
       forearm.rotation.x = Math.PI / 2;
       forearm.position.set(-0.04, -0.02, 0.15);
       arm.add(forearm);
 
-      // Tactical glove palm & cuff
-      const glove = new THREE.Mesh(new THREE.BoxGeometry(0.088, 0.068, 0.11), gloveMat);
-      glove.position.set(0.02, 0.025, -0.05);
+      // Sculpted glove palm + curved knuckles + wrapped fingers
+      const glove = new THREE.Mesh(new THREE.CapsuleGeometry(0.044, 0.04, 6, 10), gloveMat);
+      glove.rotation.x = Math.PI / 2;
+      glove.scale.set(1.05, 0.85, 1.15);
+      glove.position.set(0.02, 0.024, -0.05);
       arm.add(glove);
+
+      for (let fi = 0; fi < 3; fi++) {
+        const finger = new THREE.Mesh(new THREE.CapsuleGeometry(0.011, 0.032, 4, 8), skinMat);
+        finger.rotation.z = Math.PI / 2;
+        finger.position.set(0.045, 0.016 + fi * 0.018, -0.088);
+        arm.add(finger);
+      }
 
       // Knuckle guard
       const knuckle = new THREE.Mesh(new THREE.BoxGeometry(0.092, 0.024, 0.032), knuckleMat);

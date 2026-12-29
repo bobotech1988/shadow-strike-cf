@@ -144,8 +144,8 @@ export class Combatant {
       const hip = new THREE.Group();
       hip.position.set(side * 0.145, 0.86, 0);
 
-      // Thigh
-      const thigh = registerHit(new THREE.Mesh(new THREE.CylinderGeometry(0.105, 0.088, 0.44, 10), uniformMat), 'body');
+      // High-poly sculpted anatomical thigh (CapsuleGeometry!)
+      const thigh = registerHit(new THREE.Mesh(new THREE.CapsuleGeometry(0.095, 0.28, 6, 12), uniformMat), 'body');
       thigh.position.y = -0.21;
       hip.add(thigh);
 
@@ -157,13 +157,13 @@ export class Combatant {
       // Sculpted tactical knee pad (iconic black shell on knee like Image 3!)
       const kneeGroup = new THREE.Group();
       kneeGroup.position.y = -0.43;
-      const kneePad = new THREE.Mesh(new THREE.SphereGeometry(0.082, 8, 8), gearDarkMat);
+      const kneePad = new THREE.Mesh(new THREE.SphereGeometry(0.082, 10, 8), gearDarkMat);
       kneePad.scale.set(0.95, 1.1, 0.55);
       kneePad.position.set(0, 0.01, -0.072);
       kneeGroup.add(kneePad);
 
-      // Lower leg / shin
-      const shin = registerHit(new THREE.Mesh(new THREE.CylinderGeometry(0.082, 0.07, 0.34, 10), uniformMat), 'body');
+      // High-poly sculpted calf / shin
+      const shin = registerHit(new THREE.Mesh(new THREE.CapsuleGeometry(0.074, 0.22, 6, 12), uniformMat), 'body');
       shin.position.y = -0.17;
       kneeGroup.add(shin);
 
@@ -220,6 +220,35 @@ export class Combatant {
     const antenna = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, 0.34, 5), gearDarkMat);
     antenna.position.set(0.11, 0.32, 0.21);
     torsoGroup.add(antenna);
+
+    // Supreme Zombie Boss Demon Wings & Glowing Lava Core (Image 1!)
+    if (isMutant) {
+      const wingMat = new THREE.MeshStandardMaterial({
+        color: 0x4c0519,
+        emissive: 0xe11d48,
+        emissiveIntensity: 1.1,
+        side: THREE.DoubleSide
+      });
+      for (const side of [-1, 1]) {
+        const wing = new THREE.Mesh(new THREE.ConeGeometry(0.28, 0.95, 4), wingMat);
+        wing.position.set(side * 0.42, 0.25, 0.26);
+        wing.rotation.z = side * -0.72;
+        wing.rotation.x = 0.35;
+        torsoGroup.add(wing);
+      }
+      const core = new THREE.Mesh(new THREE.OctahedronGeometry(0.11, 0), visorMat);
+      core.position.set(0, 0.05, -0.17);
+      torsoGroup.add(core);
+    }
+
+    // Soft grounded contact shadow disc for crisp visual grounding!
+    const shadowDisc = new THREE.Mesh(
+      new THREE.CircleGeometry(0.52, 16),
+      new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.34, depthWrite: false })
+    );
+    shadowDisc.rotation.x = -Math.PI / 2;
+    shadowDisc.position.y = 0.025;
+    g.add(shadowDisc);
 
     rig.add(torsoGroup);
 
@@ -296,13 +325,15 @@ export class Combatant {
       const shoulder = new THREE.Group();
       shoulder.position.set(side * 0.275, 1.41, 0);
 
-      // Upper arm / sleeve
-      const upper = registerHit(new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.068, 0.28, 8), uniformMat), 'body');
+      // Smooth anatomical shoulder pauldron + upper arm + forearm (CapsuleGeometry!)
+      const pauldron = new THREE.Mesh(new THREE.SphereGeometry(0.088, 10, 8), vestMat);
+      pauldron.position.set(0, 0.01, 0);
+      shoulder.add(pauldron);
+      const upper = registerHit(new THREE.Mesh(new THREE.CapsuleGeometry(0.068, 0.16, 6, 10), uniformMat), 'body');
       upper.position.y = -0.13;
       shoulder.add(upper);
 
-      // Forearm (muscular skin for BL like Image 3, navy sleeve for GR!)
-      const fore = registerHit(new THREE.Mesh(new THREE.CylinderGeometry(0.062, 0.052, 0.27, 8), forearmMat), 'body');
+      const fore = registerHit(new THREE.Mesh(new THREE.CapsuleGeometry(0.056, 0.16, 6, 10), forearmMat), 'body');
       fore.position.set(side * -0.03, -0.31, -0.11);
       fore.rotation.x = -0.85;
       shoulder.add(fore);
@@ -499,7 +530,22 @@ export class Combatant {
     this.alive = alive;
   }
 
-  updateVisual(dt, localTeam, cameraPos) {
+  setStealthOpacity(alpha) {
+    if (!this.group) return;
+    const isStealth = alpha < 0.99;
+    this.group.traverse((obj) => {
+      if (obj.isMesh && obj.material && obj !== this.parts.tagSprite) {
+        obj.material.transparent = isStealth;
+        obj.material.opacity = alpha;
+        obj.material.depthWrite = !isStealth;
+      }
+    });
+    if (this.parts.tagSprite) {
+      this.parts.tagSprite.visible = !isStealth;
+    }
+  }
+
+  updateVisual(dt, localTeam, cameraPos, isGhostMode = false) {
     if (!this.group) return;
 
     // Handle death fall animation before hiding corpse
@@ -570,7 +616,13 @@ export class Combatant {
     if (this.parts.tagSprite && cameraPos) {
       const dist = this.pos.distanceTo(cameraPos);
       const isAlly = this.team === localTeam;
-      this.parts.tagSprite.visible = isAlly || dist < 36;
+      if (isGhostMode && this.team === 'BL' && !isAlly) {
+        // Ghost Mode: nearly invisible when standing still, shimmering phantom when moving!
+        const alpha = speed > 0.35 ? 0.26 : 0.05;
+        this.setStealthOpacity(alpha);
+      } else {
+        this.parts.tagSprite.visible = isAlly || dist < 36;
+      }
     }
   }
 

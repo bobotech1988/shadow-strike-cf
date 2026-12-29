@@ -177,12 +177,31 @@ export class GameEngine {
     this._rafId = null;
   }
 
-  startMatch({ mode = 'tdm', mapId = 'crossroad', team = 'GR', network = null, remotePlayers = [] }) {
+  applyGraphicsQuality(level = 'high') {
+    if (level === 'low') {
+      this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.0));
+      this.renderer.shadowMap.enabled = false;
+      this.useBloom = false;
+    } else if (level === 'medium') {
+      this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.25));
+      this.renderer.shadowMap.enabled = true;
+      this.useBloom = false;
+    } else {
+      this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+      this.renderer.shadowMap.enabled = true;
+      this.useBloom = true;
+    }
+    this.renderer.setSize(window.innerWidth, window.innerHeight);
+    if (this.composer) this.composer.setSize(window.innerWidth, window.innerHeight);
+  }
+
+  startMatch({ mode = 'tdm', mapId = 'crossroad', team = 'GR', botsEnabled = true, network = null, remotePlayers = [] }) {
     this.stopMatch();
 
     this.mode = mode;
     this.mapId = mapId;
     this.localTeam = team;
+    this.botsEnabled = botsEnabled !== false;
     this.network = network;
     this.matchEnded = false;
     this.paused = false;
@@ -203,11 +222,13 @@ export class GameEngine {
     this.supplyBoostTimer = 0;
     this.supplyCrates = [];
     this.supplySpawnTimer = 14;
+    this.ghostBreathTimer = 0;
 
-    // Apply player settings
+    // Apply player settings & graphics quality preset
     const s = progression.profile.settings;
     this.input.setSensitivity(s.sensitivity);
     this.input.setMobileMode(s.mobileControls);
+    this.applyGraphicsQuality(s.graphics || 'high');
     sound.setVolume(s.volume);
 
     // Build 3D Map
@@ -244,12 +265,14 @@ export class GameEngine {
       }
     }
 
-    // Backfill with smart AI bots so every match is lively 5v5!
-    this._backfillBots();
+    // Backfill with smart AI bots unless user created a Solo 1v1 / No-Bot PvP room!
+    if (this.botsEnabled) {
+      this._backfillBots();
+    }
 
     if (mode === 'zombie') {
       this._setupZombieRound();
-    } else if (mode === 'c4') {
+    } else if (mode === 'c4' || mode === 'ghost') {
       this._setupC4Round();
     }
 
@@ -291,11 +314,29 @@ export class GameEngine {
   _initLocalLoadout(overridePrimary = null, isMutant = false, isHero = false) {
     const lo = progression.profile.loadout;
     if (isMutant) {
-      this.slots = {
-        3: this._makeSlotState('mutant_claws')
-      };
+      this.slots = { 3: this._makeSlotState('mutant_claws') };
       this.activeSlot = 3;
       this.viewModel.buildWeapon('mutant_claws');
+      return;
+    }
+    if (this.mode === 'melee' || (this.mode === 'ghost' && this.localPlayer?.team === 'BL')) {
+      this.slots = { 3: this._makeSlotState(lo.melee) };
+      this.activeSlot = 3;
+      this.lastSlot = 3;
+      this.reloading = false;
+      this.viewModel.buildWeapon(this.slots[3].id);
+      return;
+    }
+    if (this.mode === 'sniper') {
+      const sniperId = WEAPONS[lo.primary]?.type === 'sniper' ? lo.primary : 'awm';
+      this.slots = {
+        1: this._makeSlotState(sniperId),
+        3: this._makeSlotState(lo.melee)
+      };
+      this.activeSlot = 1;
+      this.lastSlot = 3;
+      this.reloading = false;
+      this.viewModel.buildWeapon(this.slots[1].id);
       return;
     }
     this.slots = {
@@ -497,17 +538,22 @@ export class GameEngine {
     const pool = BOT_NAMES.filter((n) => !usedNames.has(n)).sort(() => Math.random() - 0.5);
     let nameIdx = 0;
 
-    const botWeapons = ['m4a1', 'ak47', 'awm', 'm4a1_beast', 'ak47_inferno', 'thompson'];
+    const botWeapons = this.mode === 'sniper'
+      ? ['awm', 'awm_dragon', 'barrett_m82a1', 'm200_cheytac']
+      : this.mode === 'melee'
+        ? ['kukri', 'kukri_beast', 'bc_axe_beast', 'katana_gold']
+        : ['m4a1', 'ak47', 'awm', 'm4a1_beast', 'ak47_inferno', 'thompson', 'qbz03_demonic'];
 
     const spawnBot = (team) => {
       const id = `bot_${team}_${Math.random().toString(36).slice(2, 7)}`;
       const name = pool[nameIdx++ % pool.length] || `Agent_${nameIdx}`;
+      const isGhostBL = this.mode === 'ghost' && team === 'BL';
       const b = new Combatant({
         id,
         name,
         team: this.mode === 'zombie' ? 'GR' : team,
         isBot: true,
-        weaponId: botWeapons[Math.floor(Math.random() * botWeapons.length)],
+        weaponId: isGhostBL ? 'kukri_beast' : botWeapons[Math.floor(Math.random() * botWeapons.length)],
         scene: this.scene
       });
       b.baseTeam = team;
@@ -728,9 +774,11 @@ export class GameEngine {
     this._initLocalLoadout();
     if (this.cb.onBanner) {
       this.cb.onBanner({
-        title: `HIỆP ${this.roundNum} — ĐẶT BOM C4`,
-        sub: this.localPlayer.team === 'BL' ? 'Tiến vào Site A/B và giữ [E] để đặt C4!' : 'Bảo vệ Site A/B và gỡ bom C4 nếu bị đặt!',
-        color: '#ef4444'
+        title: this.mode === 'ghost' ? `HIỆP ${this.roundNum} — GHOST BÓNG MA` : `HIỆP ${this.roundNum} — ĐẶT BOM C4`,
+        sub: this.mode === 'ghost'
+          ? (this.localPlayer.team === 'BL' ? 'Đứng yên để TÀNG HÌNH 96% — Lẻn vào đặt C4 hoặc chém lén!' : 'Lắng nghe tiếng thở Bóng Ma & bảo vệ Site A/B!')
+          : (this.localPlayer.team === 'BL' ? 'Tiến vào Site A/B và giữ [E] để đặt C4!' : 'Bảo vệ Site A/B và gỡ bom C4 nếu bị đặt!'),
+        color: this.mode === 'ghost' ? '#22d3ee' : '#ef4444'
       });
     }
   }
@@ -804,7 +852,7 @@ export class GameEngine {
     setTimeout(() => {
       if (!this.running || this.matchEnded) return;
       if (this.mode === 'zombie') this._setupZombieRound();
-      else if (this.mode === 'c4') this._setupC4Round();
+      else if (this.mode === 'c4' || this.mode === 'ghost') this._setupC4Round();
     }, 3000);
   }
 
@@ -1189,12 +1237,12 @@ export class GameEngine {
         }
       }
 
-      // TDM Score
-      if (this.mode === 'tdm') {
+      // TDM / Sniper / Melee Score
+      if (this.mode === 'tdm' || this.mode === 'sniper' || this.mode === 'melee') {
         if (attacker.team === 'GR') this.scoreGR++;
         else if (attacker.team === 'BL') this.scoreBL++;
 
-        const target = GAME_MODES.tdm.targetKills;
+        const target = GAME_MODES[this.mode]?.targetKills || 40;
         if (this.scoreGR >= target || this.scoreBL >= target) {
           this._finishMatch(this.scoreGR >= target ? 'GR' : 'BL', 'ĐẠT ĐỦ SỐ MẠNG MỤC TIÊU!');
         }
@@ -1214,9 +1262,9 @@ export class GameEngine {
     }
 
     // Respawn / Round End logic
-    if (this.mode === 'tdm') {
-      victim.respawnTimer = GAME_MODES.tdm.respawnSec;
-    } else if (this.mode === 'c4') {
+    if (this.mode === 'tdm' || this.mode === 'sniper' || this.mode === 'melee') {
+      victim.respawnTimer = GAME_MODES[this.mode]?.respawnSec || 2.2;
+    } else if (this.mode === 'c4' || this.mode === 'ghost') {
       // Check team wipe
       const all = [this.localPlayer, ...this.entities.values()];
       const grAlive = all.filter((e) => e.team === 'GR' && e.alive).length;
@@ -1397,7 +1445,7 @@ export class GameEngine {
       this._update(dt);
     }
 
-    if (this.composer) {
+    if (this.composer && this.useBloom !== false) {
       this.composer.render();
     } else {
       this.renderer.render(this.scene, this.camera);
@@ -1412,11 +1460,11 @@ export class GameEngine {
     // Global match/round timer
     this.timeLeft = Math.max(0, this.timeLeft - dt);
     if (this.timeLeft <= 0) {
-      if (this.mode === 'tdm') {
+      if (this.mode === 'tdm' || this.mode === 'sniper' || this.mode === 'melee') {
         this._finishMatch(this.scoreGR >= this.scoreBL ? 'GR' : 'BL', 'HẾT GIỜ THI ĐẤU!');
       } else if (this.mode === 'zombie') {
         this._endRound('GR', 'CHIẾN BINH SỐNG SÓT THÀNH CÔNG!');
-      } else if (this.mode === 'c4' && !this.c4State.planted) {
+      } else if ((this.mode === 'c4' || this.mode === 'ghost') && !this.c4State.planted) {
         this._endRound('GR', 'HẾT GIỜ — BLACK LIST KHÔNG KỊP ĐẶT BOM!');
       }
     }
@@ -1430,7 +1478,7 @@ export class GameEngine {
     }
 
     // C4 planted countdown & beep
-    if (this.mode === 'c4' && this.c4State.planted) {
+    if ((this.mode === 'c4' || this.mode === 'ghost') && this.c4State.planted) {
       this.c4State.timer -= dt;
       const beepInterval = this.c4State.timer < 8 ? 0.25 : this.c4State.timer < 15 ? 0.55 : 1.0;
       this.c4State.beepAccum += dt;
@@ -1498,9 +1546,27 @@ export class GameEngine {
     this.damageDirTimer = Math.max(0, this.damageDirTimer - dt);
     this.camShake = Math.max(0, this.camShake - dt * 2.6);
     this.timeSinceHit += dt;
-    // Battlefield-style Health Auto-Regeneration after 4.2s out of combat!
+    if (p.alive && p.hp < 30) {
+      sound.playHeartbeat();
+    }
     if (p.alive && this.timeSinceHit > 4.2 && p.hp < p.maxHp) {
       p.hp = Math.min(p.maxHp, p.hp + dt * 16);
+    }
+
+    if (this.mode === 'ghost' && p.alive && p.team === 'GR') {
+      this.ghostBreathTimer = (this.ghostBreathTimer || 0) - dt;
+      if (this.ghostBreathTimer <= 0) {
+        this.ghostBreathTimer = 1.6;
+        for (const ent of this.entities.values()) {
+          if (ent.alive && ent.team === 'BL') {
+            const dist = ent.pos.distanceTo(p.pos);
+            if (dist < 14) {
+              sound.playGhostBreath(dist);
+              break;
+            }
+          }
+        }
+      }
     }
 
     // Update Local Player
@@ -1651,10 +1717,10 @@ export class GameEngine {
       this.camera.rotation.z = 0;
     }
 
-    // Update all bots & remote players (including death knockdown animation!)
+    const isGhostMode = this.mode === 'ghost';
     for (const ent of this.entities.values()) {
       if (!ent.alive) {
-        ent.updateVisual(dt, p.team, this.camera.position);
+        ent.updateVisual(dt, p.team, this.camera.position, isGhostMode);
         if (ent.respawnTimer > 0) {
           ent.respawnTimer -= dt;
           if (ent.respawnTimer <= 0) {
@@ -1666,7 +1732,7 @@ export class GameEngine {
       if (ent.isBot) {
         updateBotAI(ent, dt, this);
       }
-      ent.updateVisual(dt, p.team, this.camera.position);
+      ent.updateVisual(dt, p.team, this.camera.position, isGhostMode);
     }
 
     // VFX & Grenades
@@ -1752,7 +1818,7 @@ export class GameEngine {
   }
 
   _getPlantableSite() {
-    if (this.mode !== 'c4' || this.c4State.planted || this.localPlayer.team !== 'BL' || !this.localPlayer.alive) {
+    if ((this.mode !== 'c4' && this.mode !== 'ghost') || this.c4State.planted || this.localPlayer.team !== 'BL' || !this.localPlayer.alive) {
       return null;
     }
     for (const site of this.mapData.bombsites) {
@@ -1762,14 +1828,14 @@ export class GameEngine {
   }
 
   _canDefuseC4() {
-    if (this.mode !== 'c4' || !this.c4State.planted || !this.c4State.pos || this.localPlayer.team !== 'GR' || !this.localPlayer.alive) {
+    if ((this.mode !== 'c4' && this.mode !== 'ghost') || !this.c4State.planted || !this.c4State.pos || this.localPlayer.team !== 'GR' || !this.localPlayer.alive) {
       return false;
     }
     return this.localPlayer.pos.distanceTo(this.c4State.pos) <= 3.8;
   }
 
   _updateLocalC4Interaction(dt, holding) {
-    if (this.mode !== 'c4') return;
+    if (this.mode !== 'c4' && this.mode !== 'ghost') return;
     const plantSite = this._getPlantableSite();
     const canDefuse = this._canDefuseC4();
 

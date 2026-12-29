@@ -1397,6 +1397,74 @@ button, input {
   50% { box-shadow: 0 0 26px rgba(239, 68, 68, 0.75); }
 }
 
+/* ===== V6.0 LOADING SCREEN, MOBILE LANDSCAPE BANNER & LEADERBOARD ===== */
+.loading-screen {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  background:
+    linear-gradient(180deg, rgba(6, 10, 20, 0.78), rgba(6, 9, 18, 0.96)),
+    var(--lobby-bg, none) center / cover no-repeat;
+  display: none;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  text-align: center;
+}
+.loading-screen.show { display: flex; }
+.loading-bar-wrap {
+  width: min(460px, 88vw);
+  height: 10px;
+  background: rgba(255, 255, 255, 0.12);
+  border-radius: 6px;
+  overflow: hidden;
+  margin: 16px 0 10px;
+  border: 1px solid rgba(245, 158, 11, 0.45);
+}
+.loading-bar-fill {
+  height: 100%;
+  width: 0%;
+  background: linear-gradient(90deg, #38bdf8, #f59e0b, #ef4444);
+  transition: width 0.18s ease-out;
+}
+.rotate-hint {
+  display: none;
+  position: fixed;
+  bottom: 8px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 40;
+  background: rgba(15, 23, 42, 0.92);
+  border: 1px solid #f59e0b;
+  color: #fde68a;
+  padding: 5px 12px;
+  border-radius: 20px;
+  font-size: 11px;
+  font-weight: 700;
+  pointer-events: auto;
+}
+@media (max-width: 640px) and (orientation: portrait) {
+  .rotate-hint { display: block; }
+  .hud-banner { top: 170px; padding: 8px 16px; }
+  .hud-banner h2 { font-size: 14px; }
+}
+
+.music-btn {
+  background: rgba(30, 41, 59, 0.8);
+  border: 1px solid var(--border);
+  color: #e2e8f0;
+  padding: 5px 9px;
+  border-radius: 6px;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.music-btn.on {
+  border-color: #4ade80;
+  color: #4ade80;
+}
+
 /* ===== MOBILE HUD ACTIVE LAYOUT (Zero overlap on phones OR when toggled ON) ===== */
 .hud-layer.mobile-layout .radar-wrap { width: 88px; height: 88px; top: 10px; left: 10px; }
 .hud-layer.mobile-layout .hud-bottom-left {

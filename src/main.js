@@ -10,6 +10,7 @@ import { progression } from './game/progression.js';
 import { sound } from './game/audio.js';
 import { renderWeaponSVG, renderCharacterSVG } from './game/art2d.js';
 import { weaponPreview3D } from './game/preview3d.js';
+import { cloud } from './game/cloud.js';
 
 const app = document.getElementById('app');
 
@@ -23,6 +24,10 @@ const state = {
   selectedMode: 'tdm',
   selectedMap: 'crossroad',
   selectedTeam: 'GR',
+  botsEnabled: true,
+  leaderboard: [],
+  leaderboardLoaded: false,
+  musicOn: false,
   onlineConnected: false,
   onlineCount: 1,
   ping: 0,
@@ -238,6 +243,15 @@ app.innerHTML = `
   </div>
 
   <div id="toast" class="toast"></div>
+
+  <!-- AAA TACTICAL MATCH LOADING SCREEN -->
+  <div id="loading-screen" class="loading-screen">
+    <div style="font-family:Orbitron;font-size:26px;font-weight:900;color:#fde047;letter-spacing:2px;">SHADOW STRIKE V6.0</div>
+    <div id="loading-mode-title" style="font-size:14px;color:#38bdf8;font-weight:800;margin-top:6px;">ĐANG TẢI CHIẾN TRƯỜNG 3D...</div>
+    <div class="loading-bar-wrap"><div id="loading-bar-fill" class="loading-bar-fill"></div></div>
+    <div id="loading-tip" style="font-size:12.5px;color:#cbd5e1;max-width:460px;">Mẹo: Giữ Shift để chạy nước rút Tactical Sprint, bấm C để trượt Slide né đạn, bấm F để biến hình súng VVIP!</div>
+  </div>
+  <div id="rotate-hint" class="rotate-hint">📱 Xoay ngang điện thoại (Landscape) để bắn mượt nhất!</div>
 `;
 
 // Cached HUD refs
@@ -348,7 +362,10 @@ function initCore() {
       els.chatWrap.classList.add('open');
       els.chatInput.focus();
     },
-    onMatchEnd: showMvpModal
+    onMatchEnd: (data) => {
+      cloud.pushProfile();
+      showMvpModal(data);
+    }
   });
 
   // Bind Mobile Touch Controls
@@ -516,44 +533,59 @@ function copyInviteLink() {
 function launchMatch(room = null) {
   weaponPreview3D.stop();
   sound.init();
-  state.screen = 'game';
-  state.killFeed = [];
-  state.chatLog = [];
-  els.killfeed.innerHTML = '';
-  els.chatLog.innerHTML = '';
-
-  els.lobby.style.display = 'none';
-  els.hud.style.display = 'block';
-  els.pauseModal.classList.remove('open');
-  els.mvpModal.classList.remove('open');
+  if (state.musicOn) sound.toggleLobbyMusic(false);
 
   const mode = room ? room.mode : state.selectedMode;
   const mapId = room ? room.mapId : state.selectedMap;
-  const team = state.selectedTeam;
+  const botsOn = room ? room.botsEnabled !== false : state.botsEnabled;
 
-  engine.startMatch({
-    mode,
-    mapId,
-    team,
-    network: room ? network : null,
-    remotePlayers: room ? room.players : []
-  });
+  // Show sleek AAA Loading Screen while compiling PBR shaders & building map
+  const ls = document.getElementById('loading-screen');
+  const bar = document.getElementById('loading-bar-fill');
+  document.getElementById('loading-mode-title').textContent = `${GAME_MODES[mode]?.name || mode} • ${MAPS[mapId]?.name || mapId}`;
+  ls.classList.add('show');
+  bar.style.width = '35%';
 
-  // Mobile HUD visibility
-  els.mobileHud.classList.toggle('active', engine.input.mobileMode);
-  els.hud.classList.toggle('mobile-layout', engine.input.mobileMode);
+  setTimeout(() => {
+    bar.style.width = '80%';
+    state.screen = 'game';
+    state.killFeed = [];
+    state.chatLog = [];
+    els.killfeed.innerHTML = '';
+    els.chatLog.innerHTML = '';
 
-  if (room) {
-    els.roomBtn.style.display = 'inline-block';
-    els.roomBtn.textContent = `PHÒNG #${room.code} 📋`;
-  } else {
-    els.roomBtn.style.display = 'none';
-  }
+    els.lobby.style.display = 'none';
+    els.hud.style.display = 'block';
+    els.pauseModal.classList.remove('open');
+    els.mvpModal.classList.remove('open');
 
-  // Request pointer lock on PC right away
-  if (!engine.input.mobileMode) {
-    engine.input.requestPointerLock();
-  }
+    engine.startMatch({
+      mode,
+      mapId,
+      team: state.selectedTeam,
+      botsEnabled: botsOn,
+      network: room ? network : null,
+      remotePlayers: room ? room.players : []
+    });
+
+    els.mobileHud.classList.toggle('active', engine.input.mobileMode);
+    els.hud.classList.toggle('mobile-layout', engine.input.mobileMode);
+
+    if (room) {
+      els.roomBtn.style.display = 'inline-block';
+      els.roomBtn.textContent = `PHÒNG #${room.code} 📋`;
+    } else {
+      els.roomBtn.style.display = 'none';
+    }
+
+    bar.style.width = '100%';
+    setTimeout(() => {
+      ls.classList.remove('show');
+      if (!engine.input.mobileMode) {
+        engine.input.requestPointerLock();
+      }
+    }, 220);
+  }, 140);
 }
 
 function leaveMatchToLobby() {
@@ -907,10 +939,12 @@ function renderLobby() {
         <button class="nav-tab ${state.tab === 'shop' ? 'active' : ''}" data-tab="shop">🛒 CỬA HÀNG SÚNG</button>
         <button class="nav-tab ${state.tab === 'armory' ? 'active' : ''}" data-tab="armory">🔫 KHO ĐỒ & BALO</button>
         <button class="nav-tab ${state.tab === 'gacha' ? 'active' : ''}" data-tab="gacha">🎁 BÁU VẬT VVIP</button>
-        <button class="nav-tab ${state.tab === 'settings' ? 'active' : ''}" data-tab="settings">⚙ NHIỆM VỤ & CÀI ĐẶT</button>
+        <button class="nav-tab ${state.tab === 'rank' ? 'active' : ''}" data-tab="rank">🏆 BXH & GIFTCODE</button>
+        <button class="nav-tab ${state.tab === 'settings' ? 'active' : ''}" data-tab="settings">⚙ CÀI ĐẶT</button>
       </nav>
 
       <div class="profile-pill">
+        <button id="btn-music-toggle" class="music-btn ${state.musicOn ? 'on' : ''}">${state.musicOn ? '🎵 Nhạc: BẬT' : '🔇 Nhạc'}</button>
         <span class="rank-badge">${rank.current.icon} ${rank.current.name}</span>
         <div>
           <div style="font-weight:800;font-size:13px;">${p.nickname}</div>
@@ -929,6 +963,7 @@ function renderLobby() {
       ${state.tab === 'shop' ? renderShopTab() : ''}
       ${state.tab === 'armory' ? renderArmoryTab() : ''}
       ${state.tab === 'gacha' ? renderGachaTab() : ''}
+      ${state.tab === 'rank' ? renderRankTab() : ''}
       ${state.tab === 'settings' ? renderSettingsTab() : ''}
     </main>
   `;
@@ -937,12 +972,19 @@ function renderLobby() {
     weaponPreview3D.stop();
   }
 
+  document.getElementById('btn-music-toggle')?.addEventListener('click', () => {
+    state.musicOn = !state.musicOn;
+    sound.toggleLobbyMusic(state.musicOn);
+    renderLobby();
+  });
+
   // Tab bindings
   els.lobby.querySelectorAll('.nav-tab').forEach((b) => {
     b.addEventListener('click', () => {
       sound.playUIClick();
       state.tab = b.dataset.tab;
       if (state.tab === 'play' && network?.connected) network.requestRooms();
+      if (state.tab === 'rank') loadLeaderboardData();
       renderLobby();
     });
   });
@@ -951,6 +993,7 @@ function renderLobby() {
   if (state.tab === 'shop') bindShopTab();
   if (state.tab === 'armory') bindArmoryTab();
   if (state.tab === 'gacha') bindGachaTab();
+  if (state.tab === 'rank') bindRankTab();
   if (state.tab === 'settings') bindSettingsTab();
 }
 
@@ -995,6 +1038,14 @@ function renderPlayTab() {
             <span>☠ BLACK LIST (Bóng Ma)</span>
             <span style="color:#f59e0b;font-size:11px;">TẤN CÔNG</span>
           </button>
+        </div>
+
+        <div style="display:flex;align-items:center;justify-content:space-between;background:rgba(15,23,42,0.8);border:1px solid var(--border);border-radius:8px;padding:8px 12px;margin-bottom:12px;font-size:12.5px;">
+          <span>🤖 Tự động bù Bot AI (Tắt để mở kèo <strong>Solo 1v1 PvP</strong> với bạn bè!)</span>
+          <label style="display:flex;align-items:center;gap:6px;cursor:pointer;font-weight:800;color:${state.botsEnabled ? '#4ade80' : '#f59e0b'};">
+            <input id="chk-bots-enabled" type="checkbox" ${state.botsEnabled ? 'checked' : ''} />
+            ${state.botsEnabled ? 'BẬT BOT 5v5' : 'SOLO 1v1 (KHÔNG BOT)'}
+          </label>
         </div>
 
         <div class="cta-row">
@@ -1068,6 +1119,11 @@ function bindPlayTab() {
     });
   });
 
+  document.getElementById('chk-bots-enabled')?.addEventListener('change', (e) => {
+    state.botsEnabled = e.target.checked;
+    renderLobby();
+  });
+
   document.getElementById('btn-create-online').addEventListener('click', () => {
     if (network && network.connected) {
       network.createRoom({
@@ -1076,7 +1132,8 @@ function bindPlayTab() {
         mode: state.selectedMode,
         mapId: state.selectedMap,
         team: state.selectedTeam,
-        weaponId: progression.profile.loadout.primary
+        weaponId: progression.profile.loadout.primary,
+        botsEnabled: state.botsEnabled
       });
     } else {
       launchMatch(null);
@@ -1565,6 +1622,105 @@ function bindGachaTab() {
   });
 }
 
+async function loadLeaderboardData() {
+  await cloud.pushProfile();
+  const res = await cloud.fetchLeaderboard(20);
+  state.leaderboard = res.rows || [];
+  state.leaderboardLoaded = true;
+  if (state.tab === 'rank') renderLobby();
+}
+
+function renderRankTab() {
+  const syncCode = cloud.getSyncCode();
+  const p = progression.profile;
+  return `
+    <div class="play-grid">
+      <div class="panel">
+        <div class="panel-title">
+          <span>🏆 BẢNG XẾP HẠNG SÁT THỦ TOÀN CẦU (SUPABASE CLOUD)</span>
+          <button id="btn-refresh-lb" class="btn-ghost" style="padding:4px 10px;font-size:11px;">↻ CẬP NHẬT</button>
+        </div>
+        <table class="sb-table">
+          <thead>
+            <tr><th>#</th><th>Chiến Binh</th><th>Hạ Gục</th><th>Headshot</th><th>Thắng</th></tr>
+          </thead>
+          <tbody>
+            ${state.leaderboard.length === 0
+              ? `<tr><td colspan="5" style="text-align:center;color:#94a3b8;padding:18px;">Đang đồng bộ Bảng Xếp Hạng Cloud...</td></tr>`
+              : state.leaderboard.map((r, i) => `
+                <tr class="${r.player_id === p.playerId ? 'me' : ''}">
+                  <td style="font-weight:900;color:${i === 0 ? '#facc15' : i === 1 ? '#e2e8f0' : i === 2 ? '#fb923c' : '#94a3b8'};">${i + 1}</td>
+                  <td style="font-weight:800;">${r.nickname}</td>
+                  <td style="color:#38bdf8;font-weight:800;">${r.kills}</td>
+                  <td style="color:#facc15;">${r.headshots}</td>
+                  <td>${r.wins}</td>
+                </tr>
+              `).join('')}
+          </tbody>
+        </table>
+      </div>
+
+      <div style="display:flex;flex-direction:column;gap:14px;">
+        <div class="panel">
+          <div class="panel-title"><span>🎁 NHẬP GIFTCODE NHẬN GP & HỘP VVIP</span></div>
+          <p style="font-size:12px;color:#cbd5e1;margin-bottom:10px;">
+            Mã quà tặng đang mở: <strong style="color:#fde047;">DOTKICH</strong> • <strong style="color:#fde047;">VVIP2026</strong> • <strong style="color:#fde047;">SHADOWCF</strong> • <strong style="color:#fde047;">TANTHU</strong>
+          </p>
+          <div class="input-row">
+            <input id="giftcode-input" class="text-input" placeholder="Nhập mã Giftcode (VD: VVIP2026)..." style="text-transform:uppercase;" />
+            <button id="btn-redeem-gc" class="btn-primary" style="padding:10px 16px;">NHẬN QUÀ</button>
+          </div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-title"><span>☁ ĐỒNG BỘ TÀI KHOẢN PC ↔ MOBILE (CLOUD SAVE)</span></div>
+          <p style="font-size:12px;color:#cbd5e1;margin-bottom:8px;">
+            Mã đồng bộ của bạn: <strong style="font-family:Orbitron;color:#4ade80;font-size:15px;">${syncCode}</strong>
+          </p>
+          <div style="display:flex;gap:8px;margin-bottom:10px;">
+            <button id="btn-cloud-push" class="btn-secondary" style="flex:1;padding:9px;font-size:12px;">⬆ LƯU LÊN CLOUD</button>
+            <button id="btn-copy-sync" class="btn-ghost" style="padding:9px;font-size:12px;">📋 COPY MÃ</button>
+          </div>
+          <div class="input-row" style="margin-bottom:0;">
+            <input id="sync-code-input" class="text-input" placeholder="Nhập mã từ thiết bị khác (CF-...)..." style="text-transform:uppercase;" />
+            <button id="btn-cloud-pull" class="btn-primary" style="padding:9px 14px;font-size:12px;">⬇ TẢI VỀ</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  `;
+}
+
+function bindRankTab() {
+  document.getElementById('btn-refresh-lb')?.addEventListener('click', () => {
+    sound.playUIClick();
+    loadLeaderboardData();
+  });
+  document.getElementById('btn-redeem-gc')?.addEventListener('click', async () => {
+    const code = document.getElementById('giftcode-input').value;
+    const res = await cloud.redeemGiftcode(code);
+    if (res.ok) sound.playGachaWin();
+    else sound.playEmptyClick();
+    showToast(res.msg);
+    renderLobby();
+  });
+  document.getElementById('btn-cloud-push')?.addEventListener('click', async () => {
+    const res = await cloud.pushProfile();
+    showToast(res.ok ? '☁ Đã lưu toàn bộ kho đồ & GP lên Cloud!' : 'Chưa kết nối Cloud!');
+  });
+  document.getElementById('btn-copy-sync')?.addEventListener('click', () => {
+    navigator.clipboard?.writeText(cloud.getSyncCode());
+    showToast(`Đã sao chép mã đồng bộ ${cloud.getSyncCode()}!`);
+  });
+  document.getElementById('btn-cloud-pull')?.addEventListener('click', async () => {
+    const code = document.getElementById('sync-code-input').value;
+    const res = await cloud.pullBySyncCode(code);
+    if (res.ok) sound.playGachaWin();
+    showToast(res.msg);
+    renderLobby();
+  });
+}
+
 function renderSettingsTab() {
   const p = progression.profile;
   const s = p.settings;
@@ -1611,6 +1767,15 @@ function renderSettingsTab() {
           <label style="display:flex;justify-content:space-between;align-items:center;">
             <span>Âm lượng hiệu ứng (${Math.round(s.volume * 100)}%)</span>
             <input id="set-vol" type="range" min="0" max="1" step="0.05" value="${s.volume}" />
+          </label>
+
+          <label style="display:flex;justify-content:space-between;align-items:center;">
+            <span>Chất lượng đồ họa 3D (Tối ưu FPS)</span>
+            <select id="set-graphics" class="text-input" style="max-width:190px;padding:6px 10px;">
+              <option value="high" ${s.graphics === 'high' ? 'selected' : ''}>Cao (HDR Bloom + Bóng)</option>
+              <option value="medium" ${s.graphics === 'medium' ? 'selected' : ''}>Trung Bình (Tắt Bloom)</option>
+              <option value="low" ${s.graphics === 'low' ? 'selected' : ''}>Thấp (60FPS Máy Yếu)</option>
+            </select>
           </label>
 
           <label style="display:flex;justify-content:space-between;align-items:center;">
@@ -1665,6 +1830,11 @@ function bindSettingsTab() {
     progression.updateSetting('volume', v);
     sound.setVolume(v);
     renderLobby();
+  });
+  document.getElementById('set-graphics')?.addEventListener('change', (e) => {
+    progression.updateSetting('graphics', e.target.value);
+    engine.applyGraphicsQuality(e.target.value);
+    showToast('Đã áp dụng cấu hình đồ họa 3D mới!');
   });
   document.getElementById('set-mobile').addEventListener('change', (e) => {
     progression.updateSetting('mobileControls', e.target.value);

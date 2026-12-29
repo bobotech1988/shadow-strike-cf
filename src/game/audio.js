@@ -10,6 +10,10 @@ class SoundEngine {
     this.volume = 0.75;
     this.noiseBuffer = null;
     this.lastStepTime = 0;
+    this.musicEnabled = false;
+    this._musicTimer = null;
+    this._musicStep = 0;
+    this.lastHeartbeatTime = 0;
   }
 
   init() {
@@ -93,11 +97,23 @@ class SoundEngine {
       // Crisp suppressed tactical snap
       this._playNoise({ duration: 0.09, freq: 2400, q: 1.4, filterType: 'bandpass', gain: 0.34 * atten, decay: 0.075 });
       this._playTone({ type: 'triangle', freqStart: 320, freqEnd: 85, duration: 0.07, gain: 0.28 * atten });
-    } else if (weaponId === 'awm' || weaponId === 'awm_dragon') {
-      // Thunderous sniper cannon boom
-      this._playNoise({ duration: 0.42, freq: 900, q: 0.6, filterType: 'lowpass', gain: 0.85 * atten, decay: 0.38 });
+    } else if (weaponId === 'awm' || weaponId === 'awm_dragon' || weaponId === 'barrett_m82a1' || weaponId === 'm200_cheytac') {
+      // Thunderous sniper cannon boom + crisp bolt-action rack!
+      this._playNoise({ duration: 0.44, freq: 860, q: 0.6, filterType: 'lowpass', gain: 0.88 * atten, decay: 0.4 });
       this._playNoise({ duration: 0.16, freq: 2800, q: 1.1, filterType: 'highpass', gain: 0.45 * atten, decay: 0.14 });
-      this._playTone({ type: 'sawtooth', freqStart: 190, freqEnd: 34, duration: 0.28, gain: 0.52 * atten });
+      this._playTone({ type: 'sawtooth', freqStart: 185, freqEnd: 32, duration: 0.28, gain: 0.54 * atten });
+      if (distance === 0) {
+        // Metallic bolt-action pull & lock
+        this._playTone({ type: 'square', freqStart: 920, freqEnd: 540, duration: 0.05, gain: 0.14, delay: 0.34 });
+        this._playTone({ type: 'square', freqStart: 620, freqEnd: 1120, duration: 0.055, gain: 0.16, delay: 0.48 });
+      }
+    } else if (weaponId === 'spas12' || weaponId === 'aa12_buster') {
+      // Heavy booming shotgun blast + pump rack!
+      this._playNoise({ duration: 0.32, freq: 740, q: 0.55, filterType: 'lowpass', gain: 0.85 * atten, decay: 0.28 });
+      this._playTone({ type: 'sawtooth', freqStart: 165, freqEnd: 38, duration: 0.2, gain: 0.5 * atten });
+      if (distance === 0 && weaponId === 'spas12') {
+        this._playNoise({ duration: 0.09, freq: 2400, q: 1.8, filterType: 'bandpass', gain: 0.18, decay: 0.08 });
+      }
     } else if (weaponId === 'ak47' || weaponId === 'ak47_inferno') {
       // Punchy heavy AK crack
       this._playNoise({ duration: 0.18, freq: 1500, q: 0.7, filterType: 'lowpass', gain: 0.62 * atten, decay: 0.16 });
@@ -231,6 +247,41 @@ class SoundEngine {
     if (!this.ctx) return;
     this._playNoise({ duration: 1.4, freq: 580, q: 1.4, filterType: 'bandpass', gain: 0.48, decay: 1.35 });
     this._playTone({ type: 'sawtooth', freqStart: 360, freqEnd: 95, duration: 1.25, gain: 0.2 });
+  }
+
+  playHeartbeat() {
+    if (!this.ctx) return;
+    const now = performance.now();
+    if (now - this.lastHeartbeatTime < 680) return;
+    this.lastHeartbeatTime = now;
+    this._playTone({ type: 'sine', freqStart: 78, freqEnd: 42, duration: 0.11, gain: 0.32 });
+    this._playTone({ type: 'sine', freqStart: 68, freqEnd: 38, duration: 0.12, gain: 0.24, delay: 0.15 });
+  }
+
+  playGhostBreath(distance = 5) {
+    if (!this.ctx) return;
+    const atten = Math.max(0.05, 1 / (1 + distance * 0.16));
+    this._playNoise({ duration: 0.42, freq: 1150, q: 2.8, filterType: 'bandpass', gain: 0.18 * atten, decay: 0.38 });
+  }
+
+  toggleLobbyMusic(enable) {
+    this.musicEnabled = enable;
+    if (this._musicTimer) {
+      clearInterval(this._musicTimer);
+      this._musicTimer = null;
+    }
+    if (!enable) return;
+    this.init();
+    const bassSeq = [55, 55, 65.4, 55, 73.4, 55, 61.7, 49]; // Dark A-minor tactical COD/CF pulse
+    const leadSeq = [220, 0, 261.6, 246.9, 220, 0, 329.6, 293.7];
+    this._musicTimer = setInterval(() => {
+      if (!this.musicEnabled || !this.ctx || this.volume <= 0.02) return;
+      const idx = this._musicStep++ % bassSeq.length;
+      this._playTone({ type: 'sawtooth', freqStart: bassSeq[idx], freqEnd: bassSeq[idx], duration: 0.32, gain: 0.06 });
+      if (leadSeq[idx] > 0) {
+        this._playTone({ type: 'triangle', freqStart: leadSeq[idx], freqEnd: leadSeq[idx], duration: 0.24, gain: 0.045, delay: 0.15 });
+      }
+    }, 420);
   }
 
   announce(text) {

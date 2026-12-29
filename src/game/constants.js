@@ -39,6 +39,41 @@ export const GAME_MODES = {
     infectionDelaySec: 7,
     badge: 'TỐI THƯỢNG',
     color: '#a855f7'
+  },
+  ghost: {
+    id: 'ghost',
+    name: 'GHOST BÓNG MA',
+    enName: 'GHOST MODE',
+    desc: 'Huyền thoại Đột Kích! Black List đứng yên tàng hình 96% cầm dao đi đặt C4 — Global Risk nghe tiếng thở săn lùng!',
+    targetRounds: 5,
+    roundDurationSec: 110,
+    c4FuseSec: 35,
+    plantSec: 3.0,
+    defuseSec: 4.0,
+    badge: 'STEALTH',
+    color: '#22d3ee'
+  },
+  sniper: {
+    id: 'sniper',
+    name: 'ĐẤU TỈA (SNIPER)',
+    enName: 'SNIPER ONLY',
+    desc: 'Chỉ dùng Súng Bắn Tỉa (AWM / Barrett / M200) & Cận chiến — Vẩy tâm 1 phát 1 mạng!',
+    targetKills: 30,
+    durationSec: 360,
+    respawnSec: 2.0,
+    badge: '1-SHOT',
+    color: '#38bdf8'
+  },
+  melee: {
+    id: 'melee',
+    name: 'ĐẤU DAO (MELEE)',
+    enName: 'KNIFE ARENA',
+    desc: 'Đấu trường Cận Chiến thuần túy — Kukri, Katana Gold Dragon & Rìu chiến B.C Axe!',
+    targetKills: 25,
+    durationSec: 300,
+    respawnSec: 1.8,
+    badge: 'CẬN CHIẾN',
+    color: '#f43f5e'
   }
 };
 

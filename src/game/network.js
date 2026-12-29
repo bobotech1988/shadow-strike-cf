@@ -118,6 +118,7 @@ export class NetworkClient {
             name: latest.room.name || `Phòng #${code}`,
             mode: latest.room.mode || 'tdm',
             mapId: latest.room.mapId || 'crossroad',
+            botsEnabled: latest.room.botsEnabled !== false,
             playerCount: 0,
             maxPlayers: 10
           });
@@ -144,7 +145,7 @@ export class NetworkClient {
     this.myPresence = {
       id: this.clientId,
       name: playerInfo.name,
-      room: { code, name: roomMeta.name, mode: roomMeta.mode, mapId: roomMeta.mapId }
+      room: { code, name: roomMeta.name, mode: roomMeta.mode, mapId: roomMeta.mapId, botsEnabled: roomMeta.botsEnabled !== false }
     };
     if (this.lobbyChannel && this.connected) {
       this.lobbyChannel.track(this.myPresence).catch(() => {});
@@ -347,19 +348,20 @@ export class NetworkClient {
     }
   }
 
-  createRoom({ name, roomName, mode, mapId, team, weaponId }) {
+  createRoom({ name, roomName, mode, mapId, team, weaponId, botsEnabled = true }) {
     if (this.useSupabase) {
       const code = makeCode();
       const roomMeta = {
         code,
         name: (roomName || `Phòng của ${name}`).slice(0, 28),
         mode: mode || 'tdm',
-        mapId: mapId || 'crossroad'
+        mapId: mapId || 'crossroad',
+        botsEnabled: botsEnabled !== false
       };
       const playerInfo = { id: this.clientId, name, team: team || 'GR', weaponId: weaponId || 'm4a1' };
       this._joinSupabaseRoomChannel(roomMeta, playerInfo);
     } else {
-      this._sendWs({ type: 'create_room', name, roomName, mode, mapId, team, weaponId });
+      this._sendWs({ type: 'create_room', name, roomName, mode, mapId, team, weaponId, botsEnabled });
     }
   }
 
@@ -369,8 +371,8 @@ export class NetworkClient {
     if (this.useSupabase) {
       const existing = this.roomsMap.get(cleanCode);
       const roomMeta = existing
-        ? { code: cleanCode, name: existing.name, mode: existing.mode, mapId: existing.mapId }
-        : { code: cleanCode, name: `Phòng #${cleanCode}`, mode: 'tdm', mapId: 'crossroad' };
+        ? { code: cleanCode, name: existing.name, mode: existing.mode, mapId: existing.mapId, botsEnabled: existing.botsEnabled !== false }
+        : { code: cleanCode, name: `Phòng #${cleanCode}`, mode: 'tdm', mapId: 'crossroad', botsEnabled: true };
       const playerInfo = { id: this.clientId, name, team: team || 'BL', weaponId: weaponId || 'm4a1' };
       this._joinSupabaseRoomChannel(roomMeta, playerInfo);
     } else {
