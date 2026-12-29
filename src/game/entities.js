@@ -133,9 +133,24 @@ export class Combatant {
       mesh.userData.hitbox = zone;
       mesh.castShadow = true;
       mesh.receiveShadow = true;
-      this.hitMeshes.push(mesh);
       return mesh;
     };
+
+    // Generous invisible ergonomic Hitbox Capsules (eliminates frustrating misses between limbs!)
+    const hitMat = new THREE.MeshBasicMaterial({ visible: false });
+    const bodyCol = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.42, 1.36, 8), hitMat);
+    bodyCol.position.set(0, 0.72, 0);
+    bodyCol.userData.entityId = this.id;
+    bodyCol.userData.hitbox = 'body';
+    rig.add(bodyCol);
+    this.hitMeshes.push(bodyCol);
+
+    const headCol = new THREE.Mesh(new THREE.SphereGeometry(0.28, 8, 8), hitMat);
+    headCol.position.set(0, 1.66, 0);
+    headCol.userData.entityId = this.id;
+    headCol.userData.hitbox = 'head';
+    rig.add(headCol);
+    this.hitMeshes.push(headCol);
 
     const scale = isMutant ? 1.14 : isHero ? 1.07 : 1.0;
 
@@ -640,7 +655,7 @@ export function updateBotAI(bot, dt, engine) {
   if (!bot.alive) return;
 
   const isMutant = bot.team === 'MUTANT';
-  const moveSpeed = isMutant ? 8.6 : bot.team === 'HERO' ? 7.4 : 6.1;
+  const moveSpeed = isMutant ? 7.6 : bot.team === 'HERO' ? 6.4 : 4.8;
 
   let bestEnemy = null;
   let bestVisible = false;

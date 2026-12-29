@@ -35,7 +35,7 @@ const DEFAULT_PROFILE = {
     aimAssist: true,
     volume: 0.75,
     fov: 75,
-    graphics: 'high'
+    graphics: 'medium'
   },
   dailyMissions: [
     { id: 'm_kills', title: 'Hạ gục 15 mục tiêu', target: 15, progress: 0, rewardGP: 1500, claimed: false },

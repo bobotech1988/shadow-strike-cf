@@ -575,7 +575,25 @@ button, input {
   position: absolute;
   background: #4ade80;
   box-shadow: 0 0 4px rgba(0, 0, 0, 0.9);
+  transition: background-color 0.06s;
 }
+.crosshair.on-enemy .ch-line {
+  background: #ff2a2a;
+  box-shadow: 0 0 8px #ef4444;
+}
+.aim-target-tag {
+  position: fixed;
+  top: calc(50% + 22px);
+  left: 50%;
+  transform: translateX(-50%);
+  font-size: 11.5px;
+  font-weight: 800;
+  color: #ff4d4d;
+  text-shadow: 0 1px 4px #000;
+  pointer-events: none;
+  display: none;
+}
+.aim-target-tag.show { display: block; }
 .ch-top { width: 2px; height: 8px; left: 13px; top: 0; }
 .ch-bot { width: 2px; height: 8px; left: 13px; bottom: 0; }
 .ch-left { height: 2px; width: 8px; top: 13px; left: 0; }

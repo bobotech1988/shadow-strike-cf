@@ -120,6 +120,10 @@ export class GameEngine {
     this.targetRecoilYaw = 0;
     this.camShake = 0;
     this.camRoll = 0;
+    this.smoothYaw = 0;
+    this.smoothPitch = 0;
+    this.aimingEnemy = null;
+    this.useBloom = false; // Default locked 60FPS direct render; toggleable to High (Bloom) in Settings!
     this.slideTimer = 0;
     this.slideDir = new THREE.Vector3();
     this.timeSinceHit = 10;
@@ -658,6 +662,8 @@ export class GameEngine {
       this.camRecoilYaw = 0;
       this.targetRecoilPitch = 0;
       this.targetRecoilYaw = 0;
+      this.smoothYaw = ent.yaw;
+      this.smoothPitch = ent.pitch;
     } else {
       ent.updateNameplate(this.localPlayer ? this.localPlayer.team : 'GR');
     }
@@ -957,15 +963,15 @@ export class GameEngine {
       this.targetRecoilYaw = THREE.MathUtils.clamp(this.targetRecoilYaw + yawKick, -0.025, 0.025);
     }
 
-    // Tight, steady bullet spread for crisp CrossFire gunplay!
+    // Ultra-tight, responsive bullet spread so bullets go cleanly where your crosshair points!
     const pellets = w.pellets || 1;
     const spread = w.type === 'melee'
       ? 0
       : this.input.ads
-        ? w.spreadAds * 0.65
+        ? w.spreadAds * 0.45
         : isMoving
-          ? w.spreadMove * 0.6
-          : w.spreadBase * 0.55;
+          ? w.spreadMove * 0.36
+          : w.spreadBase * 0.35;
 
     const origin = this.camera.position.clone();
     this.raycaster.far = w.range || 150;
@@ -995,7 +1001,32 @@ export class GameEngine {
       this.raycaster.set(origin, dir);
       const wallHits = this.raycaster.intersectObjects(this.mapData.shootables, false);
       const wallDist = wallHits.length > 0 ? wallHits[0].distance : this.raycaster.far;
-      const entHits = this.raycaster.intersectObjects(targets, false);
+      let entHits = this.raycaster.intersectObjects(targets, false);
+
+      // Gentle bullet magnetism for near-miss shots so shooting feels crisp, smooth & rewarding!
+      if (entHits.length === 0 && w.type !== 'melee' && pi === 0) {
+        let bestMagEnt = null;
+        let bestMagAng = this.input.mobileMode ? 0.055 : 0.032;
+        for (const ent of this.entities.values()) {
+          if (!ent.alive || !this.areEnemies(this.localPlayer.team, ent.team)) continue;
+          const aimPt = new THREE.Vector3(ent.pos.x, ent.pos.y + 1.32, ent.pos.z);
+          const toE = aimPt.clone().sub(origin);
+          const d = toE.length();
+          if (d > this.raycaster.far || d > wallDist) continue;
+          const ang = dir.angleTo(toE.normalize());
+          if (ang < bestMagAng) {
+            bestMagAng = ang;
+            bestMagEnt = { ent, point: aimPt, distance: d };
+          }
+        }
+        if (bestMagEnt) {
+          entHits = [{
+            distance: bestMagEnt.distance,
+            point: bestMagEnt.point,
+            object: { userData: { entityId: bestMagEnt.ent.id, hitbox: bestMagAng < 0.012 ? 'head' : 'body' } }
+          }];
+        }
+      }
 
       if (pi === 0) this.matchStats.shotsFired++;
       let endPoint = origin.clone().addScaledVector(dir, Math.min(wallDist, 85));
@@ -1090,8 +1121,8 @@ export class GameEngine {
     const ang = dir.angleTo(idealDir);
     const hitCone = Math.atan2(0.55, Math.max(2, dist));
     if (ang < hitCone) {
-      const isHead = Math.random() < 0.14;
-      const dmg = Math.round(w.damage * (target.isLocal ? 0.42 : 0.72) * (isHead ? 1.8 : 1));
+      const isHead = Math.random() < 0.1;
+      const dmg = Math.round(w.damage * (target.isLocal ? 0.32 : 0.72) * (isHead ? 1.65 : 1));
       this.applyDamage({
         attacker: bot,
         victim: target,
@@ -1370,14 +1401,16 @@ export class GameEngine {
   // ============================================================
   // Mobile Aim Assist & Auto-Fire Check
   // ============================================================
-  _checkMobileAssist(dt) {
-    if (!this.input.mobileMode || !this.localPlayer.alive) return false;
+  _checkAimAndAssist(dt) {
+    if (!this.localPlayer.alive) {
+      this.aimingEnemy = null;
+      return { autoFire: false, onTarget: false };
+    }
     const settings = progression.profile.settings;
-
     const camDir = new THREE.Vector3(0, 0, -1).applyQuaternion(this.camera.quaternion).normalize();
     const origin = this.camera.position.clone();
     this.raycaster.set(origin, camDir);
-    this.raycaster.far = 110;
+    this.raycaster.far = 120;
 
     const targets = [];
     for (const ent of this.entities.values()) {
@@ -1386,10 +1419,24 @@ export class GameEngine {
       }
     }
 
-    // Gentle aim magnetism toward nearby enemy in crosshair cone
-    if (settings.aimAssist) {
+    const wallHits = this.raycaster.intersectObjects(this.mapData.shootables, false);
+    const wallDist = wallHits.length ? wallHits[0].distance : 120;
+    const entHits = this.raycaster.intersectObjects(targets, false);
+    let onTarget = false;
+    this.aimingEnemy = null;
+
+    if (entHits.length && entHits[0].distance < wallDist) {
+      const ent = this.entities.get(entHits[0].object.userData.entityId);
+      if (ent && ent.alive) {
+        onTarget = true;
+        this.aimingEnemy = ent.name;
+      }
+    }
+
+    // Smooth Sticky Aim Assist (stronger on Mobile, subtle assist when ADS on PC)
+    if (settings.aimAssist && (this.input.mobileMode || this.input.ads)) {
       let bestEnt = null;
-      let bestAng = 0.085; // ~5 degrees cone
+      let bestAng = this.input.mobileMode ? 0.145 : 0.055;
       for (const ent of this.entities.values()) {
         if (!ent.alive || !this.areEnemies(this.localPlayer.team, ent.team)) continue;
         const aimPt = new THREE.Vector3(ent.pos.x, ent.pos.y + 1.38, ent.pos.z);
@@ -1410,24 +1457,20 @@ export class GameEngine {
         let dYaw = targetYaw - this.localPlayer.yaw;
         while (dYaw > Math.PI) dYaw -= Math.PI * 2;
         while (dYaw < -Math.PI) dYaw += Math.PI * 2;
-        this.localPlayer.yaw += dYaw * Math.min(1, dt * 6.5);
-        this.localPlayer.pitch += (targetPitch - this.localPlayer.pitch) * Math.min(1, dt * 6.5);
+        const pull = this.input.mobileMode ? 10.5 : 4.5;
+        this.localPlayer.yaw += dYaw * Math.min(1, dt * pull);
+        this.localPlayer.pitch += (targetPitch - this.localPlayer.pitch) * Math.min(1, dt * pull);
       }
     }
 
-    // Auto-fire if enemy directly under crosshair
-    if (settings.autoFireMobile) {
-      const wallHits = this.raycaster.intersectObjects(this.mapData.shootables, false);
-      const wallDist = wallHits.length ? wallHits[0].distance : 110;
-      const entHits = this.raycaster.intersectObjects(targets, false);
-      if (entHits.length && entHits[0].distance < wallDist) {
-        const w = this.getActiveWeapon();
-        if (w && w.type !== 'grenade' && (w.type !== 'melee' || entHits[0].distance < w.range)) {
-          return true;
-        }
+    let autoFire = false;
+    if (this.input.mobileMode && settings.autoFireMobile && onTarget) {
+      const w = this.getActiveWeapon();
+      if (w && w.type !== 'grenade' && (w.type !== 'melee' || entHits[0].distance < w.range + 0.5)) {
+        autoFire = true;
       }
     }
-    return false;
+    return { autoFire, onTarget };
   }
 
   // ============================================================
@@ -1572,16 +1615,25 @@ export class GameEngine {
     // Update Local Player
     if (p.alive) {
       const ch = progression.getCharacter();
-      // Look rotation
-      const adsSens = this.input.ads && w && w.scopeOverlay ? 0.35 : this.input.ads ? 0.68 : 1.0;
+      // Target Friction: gently slow aim sensitivity by 28% when crosshair is on an enemy so you never overshoot!
+      const friction = this.aimingEnemy ? 0.72 : 1.0;
+      const adsSens = (this.input.ads && w && w.scopeOverlay ? 0.35 : this.input.ads ? 0.65 : 1.0) * friction;
       p.yaw -= inp.lookX * adsSens;
       p.pitch = THREE.MathUtils.clamp(p.pitch - inp.lookY * adsSens, -Math.PI / 2 + 0.08, Math.PI / 2 - 0.08);
-      this.viewModel.addLookSway(inp.lookX * 120, inp.lookY * 120);
+      this.viewModel.addLookSway(inp.lookX * 90, inp.lookY * 90);
+
+      // Sub-frame butter-smooth camera interpolation (eliminates jerky touch/mouse stepping!)
+      let dSmoothYaw = p.yaw - this.smoothYaw;
+      while (dSmoothYaw > Math.PI) dSmoothYaw -= Math.PI * 2;
+      while (dSmoothYaw < -Math.PI) dSmoothYaw += Math.PI * 2;
+      const lookLerp = Math.min(1, dt * 32);
+      this.smoothYaw += dSmoothYaw * lookLerp;
+      this.smoothPitch = THREE.MathUtils.lerp(this.smoothPitch, p.pitch, lookLerp);
 
       // Spring-damped smooth recoil kick & auto-recovery back to aim center!
       this.camRecoilPitch = THREE.MathUtils.lerp(this.camRecoilPitch, this.targetRecoilPitch, Math.min(1, dt * 22));
       this.camRecoilYaw = THREE.MathUtils.lerp(this.camRecoilYaw, this.targetRecoilYaw, Math.min(1, dt * 22));
-      this.targetRecoilPitch = THREE.MathUtils.lerp(this.targetRecoilPitch, 0, Math.min(1, dt * 11));
+      this.targetRecoilPitch = THREE.MathUtils.lerp(this.targetRecoilPitch, 0, Math.min(1, dt * 12));
       this.targetRecoilYaw = THREE.MathUtils.lerp(this.targetRecoilYaw, 0, Math.min(1, dt * 12));
 
       // Movement vector relative to yaw
@@ -1604,18 +1656,21 @@ export class GameEngine {
       if (isSliding) this.slideTimer = Math.max(0, this.slideTimer - dt);
 
       const isSprinting = inp.sprinting && isMoving && !isSliding && !inp.crouching;
-      const baseSpeed = (p.team === 'MUTANT' ? 9.4 : p.team === 'HERO' ? 8.4 : 7.3) * (ch.speedBonus || 1.0);
+      const baseSpeed = (p.team === 'MUTANT' ? 9.4 : p.team === 'HERO' ? 8.4 : 7.5) * (ch.speedBonus || 1.0);
       const wMult = w?.speedMult || 1.0;
 
+      // Smooth COD / Apex Movement Acceleration & Friction (no more stiff instant velocity snapping!)
+      const accelRate = p.onGround ? (isMoving ? 15 : 13) : 5.5;
+      const blend = Math.min(1, dt * accelRate);
       if (isSliding) {
         const slideSpeed = baseSpeed * 1.48 * (0.55 + this.slideTimer);
-        p.vel.x = this.slideDir.x * slideSpeed;
-        p.vel.z = this.slideDir.z * slideSpeed;
+        p.vel.x = THREE.MathUtils.lerp(p.vel.x, this.slideDir.x * slideSpeed, Math.min(1, dt * 18));
+        p.vel.z = THREE.MathUtils.lerp(p.vel.z, this.slideDir.z * slideSpeed, Math.min(1, dt * 18));
       } else {
         const sprintMult = isSprinting ? 1.32 : 1.0;
-        const speed = baseSpeed * wMult * sprintMult * (inp.crouching ? 0.56 : this.input.ads ? 0.72 : 1.0);
-        p.vel.x = moveDir.x * speed;
-        p.vel.z = moveDir.z * speed;
+        const speed = baseSpeed * wMult * sprintMult * (inp.crouching ? 0.58 : this.input.ads ? 0.76 : 1.0);
+        p.vel.x = THREE.MathUtils.lerp(p.vel.x, moveDir.x * speed, blend);
+        p.vel.z = THREE.MathUtils.lerp(p.vel.z, moveDir.z * speed, blend);
       }
 
       if (inp.jump && p.onGround) {
@@ -1632,20 +1687,21 @@ export class GameEngine {
       }
 
       // Dynamic Crosshair Spread feedback
-      const targetSpread = isSliding ? 14 : isSprinting ? 18 : this.input.ads ? 0 : isMoving ? 10 : 2;
-      this.crosshairSpread = THREE.MathUtils.lerp(this.crosshairSpread, targetSpread + this.targetRecoilPitch * 220, Math.min(1, dt * 14));
+      const targetSpread = isSliding ? 10 : isSprinting ? 14 : this.input.ads ? 0 : isMoving ? 6 : 1;
+      this.crosshairSpread = THREE.MathUtils.lerp(this.crosshairSpread, targetSpread + this.targetRecoilPitch * 160, Math.min(1, dt * 15));
 
-      // Camera positioning, Tactical Slide roll, Explosion shake & Dynamic Sprint FOV!
+      // Camera positioning, subtle COD strafe roll, Tactical Slide roll, Explosion shake & Dynamic FOV!
       const targetEye = (inp.crouching || isSliding) ? EYE_CROUCH : EYE_STAND;
       this.eyeHeight = THREE.MathUtils.lerp(this.eyeHeight, targetEye, Math.min(1, dt * 15));
       const shakeX = this.camShake > 0.01 ? (Math.random() - 0.5) * this.camShake * 0.14 : 0;
       const shakeY = this.camShake > 0.01 ? (Math.random() - 0.5) * this.camShake * 0.14 : 0;
-      this.camRoll = THREE.MathUtils.lerp(this.camRoll, isSliding ? 0.095 : 0, Math.min(1, dt * 12));
+      const targetRoll = isSliding ? 0.095 : (-inp.moveX * 0.018);
+      this.camRoll = THREE.MathUtils.lerp(this.camRoll, targetRoll, Math.min(1, dt * 10));
 
       this.camera.position.set(p.pos.x + shakeX, p.pos.y + this.eyeHeight + shakeY, p.pos.z);
       this.camera.rotation.set(
-        THREE.MathUtils.clamp(p.pitch + this.camRecoilPitch + shakeY * 0.35, -Math.PI / 2 + 0.06, Math.PI / 2 - 0.06),
-        p.yaw + this.camRecoilYaw + shakeX * 0.35,
+        THREE.MathUtils.clamp(this.smoothPitch + this.camRecoilPitch + shakeY * 0.35, -Math.PI / 2 + 0.06, Math.PI / 2 - 0.06),
+        this.smoothYaw + this.camRecoilYaw + shakeX * 0.35,
         this.camRoll
       );
 
@@ -1672,10 +1728,10 @@ export class GameEngine {
         }
       }
 
-      // Fire cooldown & mobile auto-fire assist
+      // Fire cooldown, Red Crosshair target check & smooth Aim Assist
       this.fireTimer = Math.max(0, this.fireTimer - dt);
-      const mobileAutoFire = this._checkMobileAssist(dt);
-      const wantsFire = inp.firing || mobileAutoFire;
+      const assist = this._checkAimAndAssist(dt);
+      const wantsFire = inp.firing || assist.autoFire;
       if (!wantsFire) this.fireReleased = true;
 
       if (wantsFire && this.fireTimer <= 0 && w) {
@@ -1791,6 +1847,7 @@ export class GameEngine {
         damageDirAngle: this.damageDirAngle,
         damageDirActive: this.damageDirTimer > 0,
         crosshairSpread: this.crosshairSpread,
+        aimingEnemy: this.aimingEnemy,
         yaw: p.yaw,
         uavReady: this.uavReady,
         uavActive: this.uavActiveTimer > 0,

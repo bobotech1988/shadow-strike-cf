@@ -241,13 +241,15 @@ export class InputController {
       lookZone.addEventListener('touchmove', (e) => {
         if (!this.enabled) return;
         e.preventDefault();
-        const scale = 0.0052 * this.sensitivity;
         for (const t of e.changedTouches) {
           if (t.identifier === this.lookTouchId) {
             const dx = t.clientX - this.lookLast.x;
             const dy = t.clientY - this.lookLast.y;
-            this.lookDeltaX += dx * scale;
-            this.lookDeltaY += dy * scale;
+            // Smooth COD Mobile touch acceleration curve: precise small aims, fast 180° swipes!
+            const accelX = 0.0038 + Math.min(0.0032, Math.abs(dx) * 0.00009);
+            const accelY = 0.0032 + Math.min(0.0024, Math.abs(dy) * 0.00007);
+            this.lookDeltaX += dx * accelX * this.sensitivity;
+            this.lookDeltaY += dy * accelY * this.sensitivity;
             this.lookLast = { x: t.clientX, y: t.clientY };
           }
         }

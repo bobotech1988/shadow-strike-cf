@@ -85,6 +85,7 @@ app.innerHTML = `
       <div class="ch-line ch-dot"></div>
     </div>
     <div id="hitmarker" class="hitmarker"></div>
+    <div id="aim-target-tag" class="aim-target-tag"></div>
     <div id="dmg-arc" class="dmg-arc"></div>
     <div id="hit-comic" class="hit-comic">BAM!</div>
 
@@ -322,6 +323,7 @@ const els = {
   skillMorph: document.getElementById('btn-skill-morph'),
   skillHeal: document.getElementById('btn-skill-heal'),
   hitComic: document.getElementById('hit-comic'),
+  aimTargetTag: document.getElementById('aim-target-tag'),
   dmgArc: document.getElementById('dmg-arc'),
   compassText: document.getElementById('compass-text'),
   ksUav: document.getElementById('btn-ks-uav'),
@@ -757,9 +759,12 @@ function updateHud(h) {
     });
   }
 
-  // Scope, Dynamic Crosshair (hides cleanly when looking through 3D Holo Reflex Sight!), Hitmarker & Directional Damage Arc
+  // Scope, Dynamic Crosshair (turns BRIGHT RED on enemy + shows enemy name!), Hitmarker & Directional Damage Arc
   els.scope.classList.toggle('active', h.isScoped);
   els.crosshair.style.display = h.isScoped || h.isAds || !h.alive ? 'none' : 'block';
+  els.crosshair.classList.toggle('on-enemy', Boolean(h.aimingEnemy));
+  els.aimTargetTag.classList.toggle('show', Boolean(h.aimingEnemy && h.alive));
+  if (h.aimingEnemy) els.aimTargetTag.textContent = `🎯 ${h.aimingEnemy}`;
   const sp = Math.round(h.crosshairSpread || 0);
   const chTop = els.crosshair.querySelector('.ch-top');
   const chBot = els.crosshair.querySelector('.ch-bot');
