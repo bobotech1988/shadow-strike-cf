@@ -989,93 +989,167 @@ button, input {
 }
 .chat-input-wrap.open { display: flex; gap: 4px; }
 
-/* ===== MOBILE TOUCH CONTROLS ===== */
+/* ===== COD MOBILE / CROSSFIRE LEGENDS ERGONOMIC MOBILE TOUCH HUD ===== */
 .mobile-hud {
   position: fixed;
   inset: 0;
-  z-index: 14;
+  z-index: 15;
   display: none;
   pointer-events: none;
+  touch-action: none;
 }
 .mobile-hud.active {
   display: block;
 }
+
+/* Full Left 46% Floating Virtual Joystick Zone — thumb lands ANYWHERE on left side! */
+.touch-move-area {
+  position: fixed;
+  left: 0;
+  top: 68px;
+  width: 46%;
+  bottom: 0;
+  pointer-events: auto;
+  touch-action: none;
+}
+.touch-joy-ring {
+  position: absolute;
+  left: 34px;
+  bottom: 24px;
+  width: 118px;
+  height: 118px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(15, 23, 42, 0.25) 0%, rgba(15, 23, 42, 0.52) 100%);
+  border: 2px solid rgba(226, 232, 240, 0.42);
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+  transition: border-color 0.12s, box-shadow 0.12s;
+}
+.touch-joy-ring.active {
+  border-color: rgba(56, 189, 248, 0.9);
+  box-shadow: 0 0 18px rgba(56, 189, 248, 0.38);
+}
+.touch-joy-ring.sprinting {
+  border-color: #facc15;
+  box-shadow: 0 0 22px rgba(250, 204, 21, 0.55);
+}
+.joy-arrows {
+  position: absolute;
+  inset: 6px;
+  border-radius: 50%;
+  border: 1px dashed rgba(255, 255, 255, 0.18);
+  pointer-events: none;
+}
+.touch-joy-knob {
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, rgba(224, 242, 254, 0.95), rgba(56, 189, 248, 0.72));
+  border: 2px solid #ffffff;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.5);
+  pointer-events: none;
+  will-change: transform;
+}
+
+/* Full Right 54% Aim Drag Pad */
 .touch-look-zone {
   position: fixed;
   top: 56px;
   right: 0;
-  width: 55%;
-  height: calc(100% - 56px);
+  width: 54%;
+  bottom: 0;
   pointer-events: auto;
+  touch-action: none;
 }
-.touch-joy-zone {
-  position: fixed;
-  bottom: 24px;
-  left: 24px;
-  width: 136px;
-  height: 136px;
-  border-radius: 50%;
-  background: rgba(15, 23, 42, 0.42);
-  border: 2px solid rgba(56, 189, 248, 0.45);
-  display: grid;
-  place-items: center;
-  pointer-events: auto;
-}
-.touch-joy-knob {
-  width: 56px;
-  height: 56px;
-  border-radius: 50%;
-  background: radial-gradient(circle, rgba(56, 189, 248, 0.9), rgba(14, 165, 233, 0.45));
-  border: 2px solid #e0f2fe;
-  pointer-events: none;
-}
+
+/* Sleek Glassmorphic COD Mobile Thumb Buttons */
 .touch-btn {
   position: fixed;
   pointer-events: auto;
+  touch-action: none;
   border-radius: 50%;
-  border: 2px solid rgba(255, 255, 255, 0.45);
-  background: rgba(15, 23, 42, 0.65);
-  color: #fff;
+  border: 1.8px solid rgba(241, 245, 249, 0.5);
+  background: rgba(10, 16, 30, 0.55);
+  color: #f8fafc;
   font-family: var(--font-display);
   font-weight: 800;
-  font-size: 11px;
+  font-size: 10px;
   display: grid;
   place-items: center;
   backdrop-filter: blur(4px);
-  active: scale(0.92);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.38);
+  transition: transform 0.08s, background 0.1s, border-color 0.1s;
 }
-.touch-btn:active { transform: scale(0.92); }
+.touch-btn:active, .touch-btn.pressed {
+  transform: scale(0.9);
+  background: rgba(56, 189, 248, 0.42);
+  border-color: #fff;
+}
+/* Primary Right Fire + Drag-to-Aim Trigger */
 .tb-fire {
-  right: 24px;
-  bottom: 34px;
-  width: 82px;
-  height: 82px;
-  background: radial-gradient(circle, rgba(239, 68, 68, 0.9), rgba(185, 28, 28, 0.75));
-  border-color: #fca5a5;
-  font-size: 14px;
+  right: 22px;
+  bottom: 20px;
+  width: 78px;
+  height: 78px;
+  background: radial-gradient(circle, rgba(239, 68, 68, 0.88), rgba(153, 27, 27, 0.72));
+  border: 2.2px solid #fecaca;
+  font-size: 13px;
   box-shadow: 0 0 22px rgba(239, 68, 68, 0.45);
 }
-.tb-ads { right: 118px; bottom: 52px; width: 58px; height: 58px; border-color: var(--accent-cyan); }
-.tb-jump { right: 32px; bottom: 132px; width: 56px; height: 56px; }
-.tb-reload { right: 102px; bottom: 124px; width: 52px; height: 52px; border-color: var(--accent-gold); }
-.tb-crouch { right: 164px; bottom: 106px; width: 48px; height: 48px; font-size: 10px; }
+/* Left-Side Claw Secondary Fire Button */
+.tb-fire-left {
+  left: 18px;
+  bottom: 162px;
+  width: 48px;
+  height: 48px;
+  background: rgba(239, 68, 68, 0.58);
+  border-color: rgba(254, 202, 202, 0.8);
+  font-size: 16px;
+}
+/* Ergonomic Right-Thumb Arc (Zero Overlap on 360px-430px Landscape Phones!) */
+.tb-ads { right: 112px; bottom: 26px; width: 52px; height: 52px; border-color: var(--accent-cyan); font-size: 10px; }
+.tb-ads.on { background: rgba(56, 189, 248, 0.55); border-color: #fff; }
+.tb-switch { right: 174px; bottom: 22px; width: 44px; height: 44px; font-size: 14px; border-color: rgba(250, 204, 21, 0.7); }
+.tb-jump { right: 24px; bottom: 110px; width: 48px; height: 48px; }
+.tb-reload { right: 86px; bottom: 92px; width: 46px; height: 46px; border-color: var(--accent-gold); }
+.tb-crouch { right: 144px; bottom: 84px; width: 44px; height: 44px; font-size: 9.5px; }
 .tb-c4 {
-  right: 170px;
-  bottom: 34px;
-  width: 60px;
-  height: 60px;
-  background: rgba(239, 68, 68, 0.85);
+  right: 200px;
+  bottom: 78px;
+  width: 52px;
+  height: 52px;
+  background: rgba(239, 68, 68, 0.88);
   border-color: #fde047;
   display: none;
 }
 .tb-c4.show { display: grid; }
+.tb-morph { right: 88px; bottom: 148px; width: 44px; height: 44px; border-color: #38bdf8; font-size: 10px; display: none; }
+.tb-morph.show { display: grid; }
+.tb-heal { right: 142px; bottom: 138px; width: 44px; height: 44px; border-color: #4ade80; font-size: 14px; display: none; }
+.tb-heal.show { display: grid; }
 .tb-menu {
-  top: 12px;
-  right: 12px;
-  width: 44px;
-  height: 44px;
-  border-radius: 10px;
-  font-size: 16px;
+  top: 8px;
+  right: 8px;
+  width: 38px;
+  height: 38px;
+  border-radius: 8px;
+  font-size: 15px;
+}
+.tb-autofire {
+  top: 8px;
+  left: 88px;
+  width: auto;
+  height: 26px;
+  padding: 0 9px;
+  border-radius: 14px;
+  font-size: 9.5px;
+  border-color: #4ade80;
+  color: #bbf7d0;
+}
+.tb-autofire.off {
+  border-color: rgba(148, 163, 184, 0.45);
+  color: #94a3b8;
 }
 
 /* ===== OVERLAYS (PAUSE, SCOREBOARD, MVP) ===== */
@@ -1250,11 +1324,6 @@ button, input {
   opacity: 1;
   transform: scale(1.15) rotate(-4deg);
 }
-
-.tb-morph { right: 170px; bottom: 162px; width: 50px; height: 50px; border-color: #38bdf8; font-size: 10px; display: none; }
-.tb-morph.show { display: grid; }
-.tb-heal { right: 110px; bottom: 184px; width: 50px; height: 50px; border-color: #4ade80; font-size: 14px; display: none; }
-.tb-heal.show { display: grid; }
 
 /* ===== V4.0 REALISTIC 2D/3D SHOP & LOADOUT STUDIO ===== */
 .shop-layout {
@@ -1516,37 +1585,59 @@ body.in-match .rotate-overlay.portrait-guard {
   color: #4ade80;
 }
 
-/* ===== MOBILE HUD ACTIVE LAYOUT (Zero overlap on phones OR when toggled ON) ===== */
-.hud-layer.mobile-layout .radar-wrap { width: 88px; height: 88px; top: 10px; left: 10px; }
+/* ===== MOBILE HUD ACTIVE LAYOUT (Clean Top Strip — 100% Clear Bottom Combat Zone!) ===== */
+.hud-layer.mobile-layout .radar-wrap { width: 72px; height: 72px; top: 8px; left: 8px; }
+.hud-layer.mobile-layout .hud-top { top: 6px; padding: 3px 10px; gap: 6px; }
+.hud-layer.mobile-layout .score-gr, .hud-layer.mobile-layout .score-bl { font-size: 15px; min-width: 22px; }
+.hud-layer.mobile-layout .hud-timer { font-size: 13px; padding: 1px 7px; }
+.hud-layer.mobile-layout .cod-compass { top: 38px; width: 200px; height: 18px; font-size: 9.5px; }
+.hud-layer.mobile-layout .hud-banner { top: 64px; padding: 6px 18px; }
+.hud-layer.mobile-layout .hud-banner h2 { font-size: 14px; }
+.hud-layer.mobile-layout .hud-banner p { font-size: 11px; }
+
+/* Place compact HP/AC beside Radar top-left (below Auto-Fire pill) so bottom-left is 100% free for Floating Joystick! */
 .hud-layer.mobile-layout .hud-bottom-left {
   bottom: auto;
-  top: 106px;
-  left: 10px;
-  min-width: 148px;
-  padding: 6px 10px;
+  top: 38px;
+  left: 88px;
+  min-width: 138px;
+  padding: 4px 8px;
+  gap: 6px;
 }
-.hud-layer.mobile-layout .hp-num { font-size: 20px; }
+.hud-layer.mobile-layout .hud-avatar { display: none; }
+.hud-layer.mobile-layout .vital-val { font-size: 11px; width: 24px; }
+.hud-layer.mobile-layout .hp-bar { height: 6px; }
+
+/* Place compact Weapon/Ammo top-right beside Menu button so bottom-right is 100% free for Thumb Buttons! */
 .hud-layer.mobile-layout .hud-bottom-right {
   bottom: auto;
-  top: 62px;
-  right: 10px;
-  min-width: 168px;
-  padding: 6px 10px;
+  top: 8px;
+  right: 52px;
+  min-width: 142px;
+  padding: 4px 8px;
 }
-.hud-layer.mobile-layout .ammo-main { font-size: 22px; }
-.hud-layer.mobile-layout .killfeed { top: 158px; right: 10px; max-width: 220px; }
+.hud-layer.mobile-layout .ammo-main { font-size: 17px; }
+.hud-layer.mobile-layout .ammo-res { font-size: 11px; }
+.hud-layer.mobile-layout .slot-strip { margin-top: 3px; gap: 3px; }
+.hud-layer.mobile-layout .slot-chip { font-size: 9px; padding: 2px 5px; }
+.hud-layer.mobile-layout .skill-bar { display: none; }
+.hud-layer.mobile-layout .killfeed { top: 78px; right: 8px; max-width: 195px; }
+.hud-layer.mobile-layout .kf-row { font-size: 10px; padding: 2px 6px; }
 .hud-layer.mobile-layout .chat-box { display: none; }
+.hud-layer.mobile-layout .killmark-row { bottom: 8px; }
+.hud-layer.mobile-layout .km-orb { width: 28px; height: 28px; font-size: 13px; }
 
-/* ===== RESPONSIVE MOBILE ADJUSTMENTS ===== */
+/* ===== RESPONSIVE MOBILE ADJUSTMENTS (Lobby on Phones) ===== */
 @media (max-width: 860px) {
+  .topbar { padding: 8px 12px; gap: 8px; }
+  .brand-title { font-size: 15px; }
+  .nav-tab { padding: 6px 10px; font-size: 11.5px; }
+  .lobby-content { padding: 10px 12px 24px; }
   .play-grid { grid-template-columns: 1fr; }
-  .mode-grid, .map-grid { grid-template-columns: 1fr; }
-  .cta-row { grid-template-columns: 1fr; }
-  .radar-wrap { width: 84px; height: 84px; top: 8px; left: 8px; }
-  .hud-bottom-left { bottom: auto; top: 98px; left: 8px; min-width: 136px; padding: 6px 10px; }
-  .hp-num { font-size: 18px; }
-  .hud-bottom-right { bottom: auto; top: 62px; right: 8px; min-width: 155px; padding: 6px 10px; }
-  .ammo-main { font-size: 20px; }
-  .killfeed { top: 158px; right: 8px; max-width: 210px; }
-  .chat-box { display: none; }
+  .mode-grid { grid-template-columns: repeat(2, 1fr); }
+  .map-grid { grid-template-columns: repeat(3, 1fr); }
+  .cta-row { grid-template-columns: 1fr 1fr; }
+}
+@media (max-width: 520px) {
+  .mode-grid, .map-grid, .cta-row { grid-template-columns: 1fr; }
 }

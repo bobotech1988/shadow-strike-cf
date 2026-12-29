@@ -1,6 +1,9 @@
 // ============================================================
-// Unified Cross-Platform FPS Input Controller
-// Supports PC (PointerLock + Keyboard/Mouse) & Mobile (Multi-Touch)
+// Unified Cross-Platform FPS Input Controller (V6.3 Mobile Pro)
+// - PC: PointerLock + Keyboard/Mouse + Tactical Sprint/Slide
+// - Mobile: Rock-solid Pointer-Captured Floating Virtual Joystick
+//   (NEVER freezes/sticks on iOS Safari, Android Chrome, Zalo/FB WebView!),
+//   Right-side Touch Aim Pad, AND Drag-to-Aim right on the Fire button!
 // ============================================================
 
 export class InputController {
@@ -20,8 +23,8 @@ export class InputController {
 
     // Movement & action states
     this.keys = new Set();
-    this.moveX = 0; // -1..1 (right positive)
-    this.moveY = 0; // -1..1 (forward positive)
+    this.moveX = 0;
+    this.moveY = 0;
     this.lookDeltaX = 0;
     this.lookDeltaY = 0;
     this.firing = false;
@@ -30,15 +33,19 @@ export class InputController {
     this.crouching = false;
     this.sprinting = false;
     this.slideQueued = false;
-    this.interacting = false; // Hold E or C4 button
+    this.interacting = false;
     this.scoreboardHeld = false;
 
-    // Multi-touch trackers
-    this.joyTouchId = null;
+    // Rock-solid Pointer ID trackers (works seamlessly across Touch, Stylus & Mouse!)
+    this.joyPointerId = null;
     this.joyOrigin = { x: 0, y: 0 };
     this.joyVec = { x: 0, y: 0 };
-    this.lookTouchId = null;
+    this.lookPointerId = null;
     this.lookLast = { x: 0, y: 0 };
+    this.firePointerId = null;
+    this.fireLast = { x: 0, y: 0 };
+    this._joyKnob = null;
+    this._joyRing = null;
 
     this._bindEvents();
   }
@@ -52,14 +59,29 @@ export class InputController {
     this.sensitivity = Math.max(0.25, Math.min(3.0, v));
   }
 
+  resetTouchState() {
+    this.joyPointerId = null;
+    this.lookPointerId = null;
+    this.firePointerId = null;
+    this.joyVec.x = 0;
+    this.joyVec.y = 0;
+    this.firing = false;
+    this.interacting = false;
+    if (this._joyKnob) this._joyKnob.style.transform = 'translate3d(0px, 0px, 0)';
+    if (this._joyRing) {
+      this._joyRing.classList.remove('active', 'sprinting');
+      this._joyRing.style.left = '';
+      this._joyRing.style.top = '';
+      this._joyRing.style.bottom = '';
+    }
+  }
+
   requestPointerLock() {
     if (this.mobileMode) return;
     if (this.canvas && this.canvas.requestPointerLock) {
       try {
         const res = this.canvas.requestPointerLock();
-        if (res && typeof res.catch === 'function') {
-          res.catch(() => {});
-        }
+        if (res && typeof res.catch === 'function') res.catch(() => {});
       } catch {
         // ignore
       }
@@ -75,7 +97,6 @@ export class InputController {
   _bindEvents() {
     this._onKeyDown = (e) => {
       if (!this.enabled) return;
-      // Ignore if typing in chat input
       if (document.activeElement && (document.activeElement.tagName === 'INPUT' || document.activeElement.tagName === 'TEXTAREA')) {
         return;
       }
@@ -135,14 +156,12 @@ export class InputController {
     this._onMouseDown = (e) => {
       if (!this.enabled || this.mobileMode) return;
       if (!this.pointerLocked) {
-        if (e.target === this.canvas) {
-          this.requestPointerLock();
-        }
+        if (e.target === this.canvas) this.requestPointerLock();
         return;
       }
       if (e.button === 0) this.firing = true;
       if (e.button === 2) {
-        this.ads = !this.ads; // Sniper toggle or hold handled nicely; allow hold via mouseup for rifles
+        this.ads = !this.ads;
         this._rightMouseHeld = true;
       }
     };
@@ -174,9 +193,18 @@ export class InputController {
 
     this._onWheel = (e) => {
       if (!this.enabled || !this.pointerLocked) return;
-      if (this.cb.onWheelSlot) {
-        this.cb.onWheelSlot(e.deltaY > 0 ? 1 : -1);
-      }
+      if (this.cb.onWheelSlot) this.cb.onWheelSlot(e.deltaY > 0 ? 1 : -1);
+    };
+
+    // Safety reset if OS steals focus (phone notification, swipe home, screen rotate)
+    this._onWindowBlur = () => {
+      this.keys.clear();
+      this.resetTouchState();
+    };
+
+    // Auto-enable mobile HUD if a real touch ever occurs while in auto mode
+    this._onFirstTouch = () => {
+      this.isTouchDevice = true;
     };
 
     window.addEventListener('keydown', this._onKeyDown);
@@ -186,88 +214,138 @@ export class InputController {
     window.addEventListener('mouseup', this._onMouseUp);
     window.addEventListener('contextmenu', this._onContextMenu);
     window.addEventListener('wheel', this._onWheel, { passive: true });
+    window.addEventListener('blur', this._onWindowBlur);
+    window.addEventListener('orientationchange', this._onWindowBlur);
+    window.addEventListener('touchstart', this._onFirstTouch, { passive: true, once: true });
     document.addEventListener('pointerlockchange', this._onPointerLockChange);
   }
 
-  // Bind Mobile HUD Touch Zones once rendered in DOM
-  bindTouchZones({ joyZone, joyKnob, lookZone }) {
-    if (joyZone) {
-      const maxR = 48;
-      joyZone.addEventListener('touchstart', (e) => {
+  _applyTouchLookDelta(dx, dy) {
+    // Smooth COD Mobile acceleration curve: micro-aim accurate, fast 180° swipe effortless
+    const accelX = 0.0042 + Math.min(0.0034, Math.abs(dx) * 0.0001);
+    const accelY = 0.0034 + Math.min(0.0026, Math.abs(dy) * 0.00008);
+    this.lookDeltaX += dx * accelX * this.sensitivity;
+    this.lookDeltaY += dy * accelY * this.sensitivity;
+  }
+
+  // Bind Bulletproof Pointer-Captured Mobile Zones (Floating Joystick + Look Pad + Fire-Drag)
+  bindTouchZones({ moveArea, joyRing, joyKnob, lookZone, fireBtn }) {
+    this._joyRing = joyRing;
+    this._joyKnob = joyKnob;
+    const maxR = 46;
+
+    // 1. FLOATING VIRTUAL JOYSTICK (Entire left 46% of screen — snaps right under left thumb!)
+    if (moveArea && joyRing && joyKnob) {
+      moveArea.addEventListener('pointerdown', (e) => {
         if (!this.enabled) return;
+        if (this.joyPointerId !== null) return;
         e.preventDefault();
-        const t = e.changedTouches[0];
-        this.joyTouchId = t.identifier;
-        const rect = joyZone.getBoundingClientRect();
-        this.joyOrigin = { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
-        this._updateJoy(t.clientX, t.clientY, maxR, joyKnob);
+        try { moveArea.setPointerCapture(e.pointerId); } catch { /* ignore */ }
+        this.joyPointerId = e.pointerId;
+
+        // Place joystick ring centered right where the player's thumb landed (clamped safely on screen)
+        const areaRect = moveArea.getBoundingClientRect();
+        const ringHalf = (joyRing.offsetWidth || 116) / 2;
+        const cx = Math.max(areaRect.left + ringHalf + 8, Math.min(areaRect.right - ringHalf - 8, e.clientX));
+        const cy = Math.max(areaRect.top + ringHalf + 8, Math.min(areaRect.bottom - ringHalf - 8, e.clientY));
+
+        this.joyOrigin = { x: cx, y: cy };
+        joyRing.style.left = `${cx - areaRect.left - ringHalf}px`;
+        joyRing.style.top = `${cy - areaRect.top - ringHalf}px`;
+        joyRing.style.bottom = 'auto';
+        joyRing.classList.add('active');
+        this._updateJoy(e.clientX, e.clientY, maxR, joyKnob, joyRing);
       }, { passive: false });
 
-      joyZone.addEventListener('touchmove', (e) => {
-        if (!this.enabled) return;
+      moveArea.addEventListener('pointermove', (e) => {
+        if (!this.enabled || e.pointerId !== this.joyPointerId) return;
         e.preventDefault();
-        for (const t of e.changedTouches) {
-          if (t.identifier === this.joyTouchId) {
-            this._updateJoy(t.clientX, t.clientY, maxR, joyKnob);
-          }
-        }
+        this._updateJoy(e.clientX, e.clientY, maxR, joyKnob, joyRing);
       }, { passive: false });
 
-      const endJoy = (e) => {
-        for (const t of e.changedTouches) {
-          if (t.identifier === this.joyTouchId) {
-            this.joyTouchId = null;
-            this.joyVec = { x: 0, y: 0 };
-            if (joyKnob) joyKnob.style.transform = 'translate(0px, 0px)';
-          }
-        }
+      const releaseJoy = (e) => {
+        if (e.pointerId !== this.joyPointerId) return;
+        try { moveArea.releasePointerCapture(e.pointerId); } catch { /* ignore */ }
+        this.joyPointerId = null;
+        this.joyVec.x = 0;
+        this.joyVec.y = 0;
+        joyKnob.style.transform = 'translate3d(0px, 0px, 0)';
+        joyRing.classList.remove('active', 'sprinting');
+        joyRing.style.left = '';
+        joyRing.style.top = '';
+        joyRing.style.bottom = '';
       };
-      joyZone.addEventListener('touchend', endJoy);
-      joyZone.addEventListener('touchcancel', endJoy);
+      moveArea.addEventListener('pointerup', releaseJoy);
+      moveArea.addEventListener('pointercancel', releaseJoy);
+      moveArea.addEventListener('lostpointercapture', releaseJoy);
     }
 
+    // 2. RIGHT-SIDE AIM DRAG PAD (Multi-touch independent!)
     if (lookZone) {
-      lookZone.addEventListener('touchstart', (e) => {
+      lookZone.addEventListener('pointerdown', (e) => {
         if (!this.enabled) return;
+        if (this.lookPointerId !== null) return;
         e.preventDefault();
-        for (const t of e.changedTouches) {
-          if (this.lookTouchId === null) {
-            this.lookTouchId = t.identifier;
-            this.lookLast = { x: t.clientX, y: t.clientY };
-          }
-        }
+        try { lookZone.setPointerCapture(e.pointerId); } catch { /* ignore */ }
+        this.lookPointerId = e.pointerId;
+        this.lookLast = { x: e.clientX, y: e.clientY };
       }, { passive: false });
 
-      lookZone.addEventListener('touchmove', (e) => {
-        if (!this.enabled) return;
+      lookZone.addEventListener('pointermove', (e) => {
+        if (!this.enabled || e.pointerId !== this.lookPointerId) return;
         e.preventDefault();
-        for (const t of e.changedTouches) {
-          if (t.identifier === this.lookTouchId) {
-            const dx = t.clientX - this.lookLast.x;
-            const dy = t.clientY - this.lookLast.y;
-            // Smooth COD Mobile touch acceleration curve: precise small aims, fast 180° swipes!
-            const accelX = 0.0038 + Math.min(0.0032, Math.abs(dx) * 0.00009);
-            const accelY = 0.0032 + Math.min(0.0024, Math.abs(dy) * 0.00007);
-            this.lookDeltaX += dx * accelX * this.sensitivity;
-            this.lookDeltaY += dy * accelY * this.sensitivity;
-            this.lookLast = { x: t.clientX, y: t.clientY };
-          }
-        }
+        const dx = e.clientX - this.lookLast.x;
+        const dy = e.clientY - this.lookLast.y;
+        this._applyTouchLookDelta(dx, dy);
+        this.lookLast = { x: e.clientX, y: e.clientY };
       }, { passive: false });
 
-      const endLook = (e) => {
-        for (const t of e.changedTouches) {
-          if (t.identifier === this.lookTouchId) {
-            this.lookTouchId = null;
-          }
-        }
+      const releaseLook = (e) => {
+        if (e.pointerId !== this.lookPointerId) return;
+        try { lookZone.releasePointerCapture(e.pointerId); } catch { /* ignore */ }
+        this.lookPointerId = null;
       };
-      lookZone.addEventListener('touchend', endLook);
-      lookZone.addEventListener('touchcancel', endLook);
+      lookZone.addEventListener('pointerup', releaseLook);
+      lookZone.addEventListener('pointercancel', releaseLook);
+      lookZone.addEventListener('lostpointercapture', releaseLook);
+    }
+
+    // 3. RIGHT FIRE BUTTON WITH DRAG-TO-AIM (COD Mobile signature: hold Fire & drag thumb to track enemies!)
+    if (fireBtn) {
+      fireBtn.addEventListener('pointerdown', (e) => {
+        if (!this.enabled) return;
+        e.preventDefault();
+        e.stopPropagation();
+        try { fireBtn.setPointerCapture(e.pointerId); } catch { /* ignore */ }
+        this.firePointerId = e.pointerId;
+        this.fireLast = { x: e.clientX, y: e.clientY };
+        this.firing = true;
+        fireBtn.classList.add('pressed');
+      }, { passive: false });
+
+      fireBtn.addEventListener('pointermove', (e) => {
+        if (!this.enabled || e.pointerId !== this.firePointerId) return;
+        e.preventDefault();
+        const dx = e.clientX - this.fireLast.x;
+        const dy = e.clientY - this.fireLast.y;
+        this._applyTouchLookDelta(dx, dy);
+        this.fireLast = { x: e.clientX, y: e.clientY };
+      }, { passive: false });
+
+      const releaseFire = (e) => {
+        if (e.pointerId !== this.firePointerId) return;
+        try { fireBtn.releasePointerCapture(e.pointerId); } catch { /* ignore */ }
+        this.firePointerId = null;
+        this.firing = false;
+        fireBtn.classList.remove('pressed');
+      };
+      fireBtn.addEventListener('pointerup', releaseFire);
+      fireBtn.addEventListener('pointercancel', releaseFire);
+      fireBtn.addEventListener('lostpointercapture', releaseFire);
     }
   }
 
-  _updateJoy(cx, cy, maxR, knob) {
+  _updateJoy(cx, cy, maxR, knob, ring) {
     let dx = cx - this.joyOrigin.x;
     let dy = cy - this.joyOrigin.y;
     const dist = Math.hypot(dx, dy);
@@ -275,15 +353,19 @@ export class InputController {
       dx = (dx / dist) * maxR;
       dy = (dy / dist) * maxR;
     }
-    this.joyVec.x = dx / maxR;
-    this.joyVec.y = -dy / maxR;
-    if (knob) {
-      knob.style.transform = `translate(${dx}px, ${dy}px)`;
+    // Small deadzone (6%) for crisp zero stop, smooth linear ramp outside
+    const normX = dx / maxR;
+    const normY = -dy / maxR;
+    this.joyVec.x = Math.abs(normX) < 0.06 ? 0 : normX;
+    this.joyVec.y = Math.abs(normY) < 0.06 ? 0 : normY;
+
+    knob.style.transform = `translate3d(${dx.toFixed(1)}px, ${dy.toFixed(1)}px, 0)`;
+    if (ring) {
+      ring.classList.toggle('sprinting', this.joyVec.y > 0.85);
     }
   }
 
   sample() {
-    // Combine Keyboard + Virtual Joystick
     let mx = 0;
     let my = 0;
     if (this.keys.has('KeyD') || this.keys.has('ArrowRight')) mx += 1;
@@ -291,7 +373,7 @@ export class InputController {
     if (this.keys.has('KeyW') || this.keys.has('ArrowUp')) my += 1;
     if (this.keys.has('KeyS') || this.keys.has('ArrowDown')) my -= 1;
 
-    if (Math.abs(this.joyVec.x) > 0.08 || Math.abs(this.joyVec.y) > 0.08) {
+    if (Math.abs(this.joyVec.x) > 0.04 || Math.abs(this.joyVec.y) > 0.04) {
       mx = this.joyVec.x;
       my = this.joyVec.y;
     }
@@ -311,8 +393,8 @@ export class InputController {
     this.jumpQueued = false;
     const slide = this.slideQueued;
     this.slideQueued = false;
-    // Auto-sprint on Mobile when pushing virtual joystick fully forward!
-    const mobileSprint = this.joyVec.y > 0.88 && !this.firing && !this.ads;
+
+    const mobileSprint = this.joyVec.y > 0.85 && !this.firing && !this.ads;
 
     return {
       moveX: mx,
@@ -337,6 +419,8 @@ export class InputController {
     window.removeEventListener('mouseup', this._onMouseUp);
     window.removeEventListener('contextmenu', this._onContextMenu);
     window.removeEventListener('wheel', this._onWheel);
+    window.removeEventListener('blur', this._onWindowBlur);
+    window.removeEventListener('orientationchange', this._onWindowBlur);
     document.removeEventListener('pointerlockchange', this._onPointerLockChange);
   }
 }

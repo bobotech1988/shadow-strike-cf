@@ -173,14 +173,21 @@ app.innerHTML = `
     </div>
   </div>
 
-  <!-- MOBILE TOUCH CONTROLS -->
+  <!-- COD MOBILE / CROSSFIRE LEGENDS ERGONOMIC TOUCH CONTROLS -->
   <div id="mobile-hud" class="mobile-hud">
-    <div id="touch-look-zone" class="touch-look-zone"></div>
-    <div id="touch-joy-zone" class="touch-joy-zone">
-      <div id="touch-joy-knob" class="touch-joy-knob"></div>
+    <div id="touch-move-area" class="touch-move-area">
+      <div id="touch-joy-ring" class="touch-joy-ring">
+        <div class="joy-arrows"></div>
+        <div id="touch-joy-knob" class="touch-joy-knob"></div>
+      </div>
     </div>
+    <div id="touch-look-zone" class="touch-look-zone"></div>
+
+    <button id="tb-autofire" class="touch-btn tb-autofire">AUTO BẮN: BẬT</button>
+    <button id="tb-fire-left" class="touch-btn tb-fire-left" title="Bắn phụ (Claw)">🔥</button>
     <button id="tb-fire" class="touch-btn tb-fire">BẮN</button>
     <button id="tb-ads" class="touch-btn tb-ads">NGẮM</button>
+    <button id="tb-switch" class="touch-btn tb-switch" title="Đổi súng nhanh">⇄</button>
     <button id="tb-jump" class="touch-btn tb-jump">NHẢY</button>
     <button id="tb-reload" class="touch-btn tb-reload">NẠP</button>
     <button id="tb-crouch" class="touch-btn tb-crouch">NGỒI</button>
@@ -389,34 +396,65 @@ function initCore() {
     }
   });
 
-  // Bind Mobile Touch Controls
+  // Bind Bulletproof Pointer-Captured Mobile Touch Controls (Floating Joystick + Look Pad + Fire-Drag!)
   engine.input.bindTouchZones({
-    joyZone: document.getElementById('touch-joy-zone'),
+    moveArea: document.getElementById('touch-move-area'),
+    joyRing: document.getElementById('touch-joy-ring'),
     joyKnob: document.getElementById('touch-joy-knob'),
-    lookZone: document.getElementById('touch-look-zone')
+    lookZone: document.getElementById('touch-look-zone'),
+    fireBtn: document.getElementById('tb-fire')
   });
 
-  const bindTouchBtn = (id, onDown, onUp) => {
+  const bindPointerBtn = (id, onDown, onUp) => {
     const btn = document.getElementById(id);
     if (!btn) return;
-    btn.addEventListener('touchstart', (e) => { e.preventDefault(); sound.init(); onDown(); }, { passive: false });
-    btn.addEventListener('touchend', (e) => { e.preventDefault(); if (onUp) onUp(); }, { passive: false });
-    btn.addEventListener('mousedown', (e) => { e.preventDefault(); sound.init(); onDown(); });
-    btn.addEventListener('mouseup', (e) => { e.preventDefault(); if (onUp) onUp(); });
+    btn.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      sound.init();
+      btn.classList.add('pressed');
+      onDown(btn);
+    }, { passive: false });
+    const release = (e) => {
+      e.preventDefault();
+      btn.classList.remove('pressed');
+      if (onUp) onUp(btn);
+    };
+    btn.addEventListener('pointerup', release);
+    btn.addEventListener('pointercancel', release);
   };
 
-  bindTouchBtn('tb-fire', () => { engine.input.firing = true; }, () => { engine.input.firing = false; });
-  bindTouchBtn('tb-ads', () => { engine.input.ads = !engine.input.ads; });
-  bindTouchBtn('tb-jump', () => { engine.input.jumpQueued = true; });
-  bindTouchBtn('tb-reload', () => engine.startReload());
-  bindTouchBtn('tb-crouch', () => {
-    if (engine.input.joyVec.y > 0.75) engine.input.slideQueued = true;
+  bindPointerBtn('tb-fire-left', () => { engine.input.firing = true; }, () => { engine.input.firing = false; });
+  bindPointerBtn('tb-ads', (btn) => {
+    engine.input.ads = !engine.input.ads;
+    btn.classList.toggle('on', engine.input.ads);
+  });
+  bindPointerBtn('tb-switch', () => engine.quickSwitch());
+  bindPointerBtn('tb-jump', () => { engine.input.jumpQueued = true; });
+  bindPointerBtn('tb-reload', () => engine.startReload());
+  bindPointerBtn('tb-crouch', () => {
+    if (engine.input.joyVec.y > 0.7) engine.input.slideQueued = true;
     engine.input.crouching = !engine.input.crouching;
   });
-  bindTouchBtn('tb-c4', () => { engine.input.interacting = true; }, () => { engine.input.interacting = false; });
-  bindTouchBtn('tb-morph', () => engine.toggleWeaponMorph());
-  bindTouchBtn('tb-heal', () => engine.useAwakeningElixir());
-  bindTouchBtn('tb-menu', () => openPauseMenu());
+  bindPointerBtn('tb-c4', () => { engine.input.interacting = true; }, () => { engine.input.interacting = false; });
+  bindPointerBtn('tb-morph', () => engine.toggleWeaponMorph());
+  bindPointerBtn('tb-heal', () => engine.useAwakeningElixir());
+  bindPointerBtn('tb-menu', () => openPauseMenu());
+
+  const autoFireBtn = document.getElementById('tb-autofire');
+  const syncAutoFirePill = () => {
+    if (!autoFireBtn) return;
+    const on = Boolean(progression.profile.settings.autoFireMobile);
+    autoFireBtn.textContent = on ? 'AUTO BẮN: BẬT' : 'AUTO BẮN: TẮT';
+    autoFireBtn.classList.toggle('off', !on);
+  };
+  syncAutoFirePill();
+  bindPointerBtn('tb-autofire', () => {
+    const next = !progression.profile.settings.autoFireMobile;
+    progression.updateSetting('autoFireMobile', next);
+    syncAutoFirePill();
+    showToast(next ? 'Đã BẬT Tự Động Bắn trên Mobile!' : 'Đã TẮT Tự Động Bắn (Chế độ tự bóp cò)');
+  });
 
   els.skillMorph.addEventListener('click', () => engine.toggleWeaponMorph());
   els.skillHeal.addEventListener('click', () => engine.useAwakeningElixir());
@@ -674,6 +712,7 @@ function leaveMatchToLobby() {
 
 function openPauseMenu() {
   engine.paused = true;
+  engine.input.resetTouchState();
   document.getElementById('pause-sens').value = progression.profile.settings.sensitivity;
   document.getElementById('pause-mobile-toggle').checked = engine.input.mobileMode;
   document.getElementById('pause-room-code').textContent = state.activeRoom ? `PHÒNG #${state.activeRoom.code}` : 'CHẾ ĐỘ ĐẤU NHANH';
