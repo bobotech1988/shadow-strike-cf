@@ -1256,8 +1256,8 @@ function renderPlayTab() {
           </button>
         </div>
 
-        <div style="display:flex;align-items:center;justify-content:space-between;background:rgba(15,23,42,0.8);border:1px solid var(--border);border-radius:8px;padding:8px 12px;margin-bottom:12px;font-size:12.5px;">
-          <span>🤖 Tự động bù Bot AI (Tắt để mở kèo <strong>Solo 1v1 PvP</strong> với bạn bè!)</span>
+        <div class="bot-toggle-bar" style="display:flex;align-items:center;justify-content:space-between;background:rgba(15,23,42,0.8);border:1px solid var(--border);border-radius:8px;padding:8px 12px;margin-bottom:12px;font-size:12.5px;">
+          <span>🤖 Tự động bù Bot AI <span class="hide-mob">(Tắt để mở kèo <strong>Solo 1v1 PvP</strong> với bạn bè!)</span></span>
           <label style="display:flex;align-items:center;gap:6px;cursor:pointer;font-weight:800;color:${state.botsEnabled ? '#4ade80' : '#f59e0b'};">
             <input id="chk-bots-enabled" type="checkbox" ${state.botsEnabled ? 'checked' : ''} />
             ${state.botsEnabled ? 'BẬT BOT 5v5' : 'SOLO 1v1 (KHÔNG BOT)'}
