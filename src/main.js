@@ -261,7 +261,7 @@ app.innerHTML = `
       </div>
       <p style="font-size:13px;color:#cbd5e1;margin-bottom:14px;">
         <strong>PC (Chuẩn COD / Battlefield):</strong> WASD di chuyển • <strong>Shift Chạy nước rút Tactical Sprint</strong> • <strong>Shift + C Trượt Slide</strong> • Chuột phải Ngắm Holo 3D / Scope • <strong>F Biến hình súng</strong> • <strong>H Hồi máu</strong> • <strong>Z Gọi UAV (3 mạng)</strong> • <strong>X Gọi Không Kích (5 mạng)</strong> • E Đặt/gỡ C4.<br/>
-        <strong>Mobile:</strong> Đẩy mạnh cần trái để tự chạy nước rút • Nút Ngồi khi chạy để Trượt Slide • Nút UAV & Không Kích hiện bên phải!
+        <strong>Mobile:</strong> Đẩy mạnh cần trái để tự chạy nước rút • Nút Ngồi khi chạy để Trượt Slide • Nút UAV & Không Kích hiện ở góc trên bên trái!
       </p>
       <div style="display:flex;flex-direction:column;gap:10px;margin-bottom:16px;">
         <label style="font-size:13px;display:flex;justify-content:space-between;align-items:center;">
@@ -876,7 +876,7 @@ function updateHud(h) {
   const slotHtml = Object.entries(h.slots)
     .map(([num, s]) => {
       const wn = WEAPONS[s.id]?.name.split(' ')[0] || num;
-      return `<button class="slot-chip ${Number(num) === h.activeSlot ? 'active' : ''}" data-slot="${num}">[${num}] ${wn}</button>`;
+      return `<button class="slot-chip ${Number(num) === h.activeSlot ? 'active' : ''}" data-slot="${num}">[${num}]<span class="slot-wname"> ${wn}</span></button>`;
     })
     .join('');
   if (els.slotStrip.innerHTML !== slotHtml) {
@@ -1045,9 +1045,9 @@ function pushKillFeed(entry) {
       const cA = (FACTIONS[k.attackerTeam] || FACTIONS.GR).color;
       const cV = (FACTIONS[k.victimTeam] || FACTIONS.BL).color;
       return `<div class="kf-row">
-        <span style="color:${cA}">${k.attacker}</span>
-        <span style="color:${k.isHeadshot ? '#facc15' : '#94a3b8'};font-size:11px;">[${k.isHeadshot ? '☠ HS ' : ''}${k.weapon}]</span>
-        <span style="color:${cV}">${k.victim}</span>
+        <span class="kf-name" style="color:${cA}">${k.attacker}</span>
+        <span class="kf-wpn" style="color:${k.isHeadshot ? '#facc15' : '#94a3b8'};">[${k.isHeadshot ? '☠ ' : ''}${k.weapon.split(' ')[0]}]</span>
+        <span class="kf-name" style="color:${cV}">${k.victim}</span>
       </div>`;
     })
     .join('');
@@ -1134,11 +1134,11 @@ function renderLobby() {
       </div>
 
       <nav class="nav-tabs">
-        <button class="nav-tab ${state.tab === 'play' ? 'active' : ''}" data-tab="play">⚔ CHIẾN TRƯỜNG</button>
-        <button class="nav-tab ${state.tab === 'shop' ? 'active' : ''}" data-tab="shop">🛒 CỬA HÀNG SÚNG</button>
-        <button class="nav-tab ${state.tab === 'armory' ? 'active' : ''}" data-tab="armory">🔫 KHO ĐỒ & BALO</button>
-        <button class="nav-tab ${state.tab === 'gacha' ? 'active' : ''}" data-tab="gacha">🎁 BÁU VẬT VVIP</button>
-        <button class="nav-tab ${state.tab === 'rank' ? 'active' : ''}" data-tab="rank">🏆 BXH & GIFTCODE</button>
+        <button class="nav-tab ${state.tab === 'play' ? 'active' : ''}" data-tab="play">⚔ ĐẤU<span class="hide-mob"> TRƯỜNG</span></button>
+        <button class="nav-tab ${state.tab === 'shop' ? 'active' : ''}" data-tab="shop">🛒 SHOP<span class="hide-mob"> SÚNG</span></button>
+        <button class="nav-tab ${state.tab === 'armory' ? 'active' : ''}" data-tab="armory">🔫 KHO<span class="hide-mob"> ĐỒ & BALO</span></button>
+        <button class="nav-tab ${state.tab === 'gacha' ? 'active' : ''}" data-tab="gacha">🎁 VVIP<span class="hide-mob"> BÁU VẬT</span></button>
+        <button class="nav-tab ${state.tab === 'rank' ? 'active' : ''}" data-tab="rank">🏆 BXH<span class="hide-mob"> & GIFTCODE</span></button>
         <button class="nav-tab ${state.tab === 'settings' ? 'active' : ''}" data-tab="settings">⚙ CÀI ĐẶT</button>
       </nav>
 
